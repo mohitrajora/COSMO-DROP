@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME, PLANET_TIERS } from './config.js';
+import { loadSave, saveAudioSettings } from './systems/Storage.js';
 import BootScene from './scenes/BootScene.js';
 import MenuScene from './scenes/MenuScene.js';
 import GameScene from './scenes/GameScene.js';
@@ -56,6 +57,13 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         pendingMerges: scene?.mergeSystem?.pendingCount ?? 0,
         mergeCount: scene?.mergeCount ?? 0,
         supernovaCount: scene?.supernovaCount ?? 0,
+        combo: scene?.scoreSystem?.combo ?? 0,
+        comboDisplay: scene?.comboText?.text ?? '',
+        displayedScore: scene?.displayedScore ?? null,
+        scoreDisplayText: scene?.scoreText?.text ?? null,
+        highestTierReached: scene?.highestTierReached ?? 0,
+        evolutionName: scene?.evolutionName?.text ?? '',
+        saved: loadSave(),
         pendingDrops: scene?.pendingDrops?.length ?? 0,
         updateTicks: scene?.updateTicks ?? 0,
         keyDownCount: scene?.keyDownCount ?? 0,
@@ -79,6 +87,17 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         firstVelocityX: planets[0]?.body?.velocity?.x ?? 0,
         firstVelocityY: planets[0]?.body?.velocity?.y ?? 0,
       };
+    },
+    awardMergeSequence(tierIndex, timestamps) {
+      const scene = game.scene.getScene('GameScene');
+      return timestamps.map((timestamp) => scene.scoreSystem.awardMerge(tierIndex, timestamp));
+    },
+    resetComboAt(timestamp) {
+      const scene = game.scene.getScene('GameScene');
+      return scene.scoreSystem.update(timestamp);
+    },
+    setMusicEnabled(enabled) {
+      return saveAudioSettings({ musicEnabled: Boolean(enabled) });
     },
     spawnMatchingPair() {
       const scene = game.scene.getScene('GameScene');
