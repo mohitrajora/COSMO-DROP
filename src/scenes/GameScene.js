@@ -202,6 +202,7 @@ export default class GameScene extends Phaser.Scene {
   createPreview() {
     this.aimX = 360;
     this.preview = this.add.image(this.aimX, 300, 'cosmo-' + this.currentLevel).setDepth(10);
+    this.preview.setDisplaySize(LEVELS[this.currentLevel].r * 1.8, LEVELS[this.currentLevel].r * 1.8);
     this.preview.setAlpha(0.95);
     this.updateAimGuide();
   }
