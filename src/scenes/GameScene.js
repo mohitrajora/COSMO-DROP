@@ -89,6 +89,7 @@ export default class GameScene extends Phaser.Scene {
     this.gameOverOverlay = null;
     this.pauseOverlay = null;
     this.menuRequested = false;
+    this.pendingSceneAction = null;
     this.lastGameOverTap = null;
     this.testDangerClockOverride = false;
     this.testDangerSpawnClock = 0;
@@ -747,6 +748,23 @@ export default class GameScene extends Phaser.Scene {
 
   update() {
     this.updateTicks += 1;
+
+    // Scene transitions are executed from the regular Scene update loop,
+    // not from native browser pointer callbacks. This lets Phaser's Scene
+    // Manager process restart/start requests in its normal frame lifecycle.
+    if (this.pendingSceneAction) {
+      const action = this.pendingSceneAction;
+      this.pendingSceneAction = null;
+      if (action === 'restart') {
+        this.scene.restart();
+        return;
+      }
+      if (action === 'menu') {
+        this.scene.start('MenuScene');
+        return;
+      }
+    }
+
     if (this.gameOver || this.paused) return;
 
     if (!this.testDangerClockOverride) {
@@ -926,26 +944,14 @@ export default class GameScene extends Phaser.Scene {
   }
 
   restartGame() {
-    if (!this.gameOver || this.restartRequested) return;
+    if (!this.gameOver || this.restartRequested || this.pendingSceneAction) return;
     this.restartRequested = true;
-
-    // Let the current native pointer event and Phaser scene update finish
-    // before asking SceneManager to shut down and recreate this scene.
-    this.events.once(Phaser.Scenes.Events.POST_UPDATE, () => {
-      if (this.sys.isActive() && this.gameOver && this.restartRequested) {
-        this.scene.restart();
-      }
-    });
+    this.pendingSceneAction = 'restart';
   }
 
   returnToMenu() {
-    if (!this.gameOver || this.menuRequested) return;
+    if (!this.gameOver || this.menuRequested || this.pendingSceneAction) return;
     this.menuRequested = true;
-
-    this.events.once(Phaser.Scenes.Events.POST_UPDATE, () => {
-      if (this.sys.isActive() && this.gameOver && this.menuRequested) {
-        this.scene.start('MenuScene');
-      }
-    });
+    this.pendingSceneAction = 'menu';
   }
 }
