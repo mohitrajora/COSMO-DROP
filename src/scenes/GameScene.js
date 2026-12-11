@@ -921,12 +921,24 @@ export default class GameScene extends Phaser.Scene {
   restartGame() {
     if (!this.gameOver || this.restartRequested) return;
     this.restartRequested = true;
-    this.scene.restart();
+
+    // Let the current native pointer event and Phaser scene update finish
+    // before asking SceneManager to shut down and recreate this scene.
+    this.events.once(Phaser.Scenes.Events.POST_UPDATE, () => {
+      if (this.sys.isActive() && this.gameOver && this.restartRequested) {
+        this.scene.restart();
+      }
+    });
   }
 
   returnToMenu() {
     if (!this.gameOver || this.menuRequested) return;
     this.menuRequested = true;
-    this.scene.start('MenuScene');
+
+    this.events.once(Phaser.Scenes.Events.POST_UPDATE, () => {
+      if (this.sys.isActive() && this.gameOver && this.menuRequested) {
+        this.scene.start('MenuScene');
+      }
+    });
   }
 }
