@@ -24,7 +24,13 @@ export default class GameScene extends Phaser.Scene {
     super('GameScene');
     this.planets = new Map();
     this.score = 0;
-    this.best = 0;\n    try {\n      this.best = Number(window.localStorage.getItem('cosmo-best') || 0);\n      if (!Number.isFinite(this.best) || this.best < 0) this.best = 0;\n    } catch {\n      this.best = 0;\n    }
+    this.best = 0;
+    try {
+      this.best = Number(window.localStorage.getItem('cosmo-best') || 0);
+      if (!Number.isFinite(this.best) || this.best < 0) this.best = 0;
+    } catch {
+      this.best = 0;
+    }
     this.nextLevel = 3;
     this.dropping = false;
     this.paused = false;
