@@ -394,13 +394,10 @@ export default class GameScene extends Phaser.Scene {
 
     const message = this.combo > 1 ? 'COMBO x' + this.combo + '!' : '+' + points;
     this.showFloatingText(x, y - PLANET_TIERS[level].r, message, this.combo > 1 ? '#ffd34d' : '#ffffff');
-    this.tweens.add({
-      targets: mergedPlanet,
-      scale: 1.12,
-      duration: 120,
-      yoyo: true,
-      ease: 'Back.Out',
-    });
+    // Keep Matter-backed sprite scale untouched here. A chain reaction can
+    // consume this body on the very next physics step; tweening its Matter
+    // scale while destroying the body can leave the tween with no body.
+    // The merge pop/particle juice is intentionally part of the later juice milestone.
   }
 
   onSupernova(x, y) {
