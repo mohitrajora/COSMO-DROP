@@ -281,7 +281,7 @@ export default class GameScene extends Phaser.Scene {
 
     const finishPointer = (event, shouldDrop) => {
       if (!this.isAiming || event.pointerId !== this.activePointerId) return;
-      if (shouldDrop && !this.paused && !this.dropping) {
+      if (shouldDrop && !this.paused) {
         this.setAimX(toGamePoint(event).x);
         this.dropPlanet(this.aimX);
       }
