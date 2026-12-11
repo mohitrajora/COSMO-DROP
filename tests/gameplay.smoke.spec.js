@@ -141,6 +141,8 @@ test('matching planets merge, score increases and best score is saved', async ({
   expect(afterMerge.score).toBeGreaterThan(0);
   expect(afterMerge.best).toBeGreaterThanOrEqual(afterMerge.score);
   expect(await page.evaluate(() => Number(localStorage.getItem('cosmo-best') || 0))).toBeGreaterThan(0);
+  const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('cosmo-save-v1')));
+  expect(saved.bestScore).toBeGreaterThanOrEqual(afterMerge.score);
   expect(pageErrors).toEqual([]);
 });
 
