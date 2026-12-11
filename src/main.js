@@ -77,6 +77,8 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         dangerWarningActive: scene?.dangerWarningActive ?? false,
         overflowingPlanetCount: scene?.overflowingPlanetCount ?? 0,
         longestOverflowMs: scene?.longestOverflowMs ?? 0,
+        dangerGraphicsAlpha: scene?.dangerGraphics?.alpha ?? 1,
+        dangerWarningTextVisible: Boolean(scene?.dangerWarningText?.visible),
         dangerLineY: GAME.danger.lineY,
         freshDropGraceMs: GAME.danger.freshDropGraceMs,
         overflowDurationMs: GAME.danger.overflowDurationMs,
