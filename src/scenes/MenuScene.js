@@ -1,92 +1,109 @@
 import Phaser from 'phaser';
 import { GAME, COLORS } from '../config.js';
 
-const rand = (min, max) => Phaser.Math.FloatBetween(min, max);
+const randomBetween = (min, max) => Phaser.Math.FloatBetween(min, max);
 
 export default class MenuScene extends Phaser.Scene {
   constructor() {
     super('MenuScene');
     this.starLayers = [];
-    this.planets = [];
+    this.driftingPlanets = [];
+    this.soundEnabled = true;
+    this.notice = null;
   }
 
   create() {
-    this.createSpaceBackdrop();
+    this.createSpaceBackground();
     this.createNebula();
     this.createDriftingPlanets();
     this.createLogo();
-    this.createMenuControls();
+    this.createMenu();
     this.createFooter();
 
-    this.input.keyboard?.on('keydown-ENTER', () => this.startGame());
-    this.input.keyboard?.on('keydown-SPACE', () => this.startGame());
+    this.input.keyboard?.on('keydown-ENTER', () => this.showMilestoneNotice());
+    this.input.keyboard?.on('keydown-SPACE', () => this.showMilestoneNotice());
+    this.scale.on('resize', this.handleResize, this);
   }
 
-  createSpaceBackdrop() {
-    const { width, height } = this.scale;
-    const bg = this.add.graphics();
-    bg.fillGradientStyle(0x111936, 0x111936, 0x080b20, 0x080b20, 1);
-    bg.fillRect(0, 0, width, height);
+  createSpaceBackground() {
+    const background = this.add.graphics().setDepth(-20);
+    background.fillGradientStyle(0x0b1230, 0x0b1230, 0x1b1040, 0x1b1040, 1);
+    background.fillRect(0, 0, GAME.width, GAME.height);
 
     const layers = [
-      { count: GAME.backgroundStars.farCount, radius: 1.1, alpha: 0.38, speed: GAME.backgroundStars.farSpeed },
-      { count: GAME.backgroundStars.midCount, radius: 1.7, alpha: 0.58, speed: GAME.backgroundStars.midSpeed },
-      { count: GAME.backgroundStars.nearCount, radius: 2.4, alpha: 0.82, speed: GAME.backgroundStars.nearSpeed },
+      { count: GAME.backgroundStars.farCount, radius: 1.0, alpha: 0.34, speed: GAME.backgroundStars.farSpeed },
+      { count: GAME.backgroundStars.midCount, radius: 1.55, alpha: 0.52, speed: GAME.backgroundStars.midSpeed },
+      { count: GAME.backgroundStars.nearCount, radius: 2.1, alpha: 0.75, speed: GAME.backgroundStars.nearSpeed },
     ];
 
     layers.forEach((layer, layerIndex) => {
-      const dots = [];
+      const stars = [];
       for (let i = 0; i < layer.count; i += 1) {
-        const x = rand(12, width - 12);
-        const y = rand(0, height);
-        const dot = this.add.circle(x, y, layer.radius * rand(0.65, 1.35), 0xffffff, layer.alpha);
-        dot.setDepth(layerIndex);
-        dots.push({ dot, speed: layer.speed * rand(0.65, 1.4), phase: rand(0, Math.PI * 2) });
+        const star = this.add.circle(
+          randomBetween(10, GAME.width - 10),
+          randomBetween(0, GAME.height),
+          layer.radius * randomBetween(0.7, 1.3),
+          0xffffff,
+          layer.alpha,
+        ).setDepth(-15 + layerIndex);
+        stars.push({
+          object: star,
+          speed: layer.speed * randomBetween(0.7, 1.35),
+          phase: randomBetween(0, Math.PI * 2),
+          baseAlpha: layer.alpha,
+        });
       }
-      this.starLayers.push(dots);
+      this.starLayers.push(stars);
     });
   }
 
   createNebula() {
-    const haze = this.add.graphics().setDepth(2);
-    haze.fillStyle(0x5b3b9c, 0.075);
-    haze.fillEllipse(170, 440, 430, 300);
-    haze.fillStyle(0x1b79a8, 0.065);
-    haze.fillEllipse(570, 650, 390, 270);
-    haze.fillStyle(0x9c397f, 0.045);
-    haze.fillEllipse(380, 980, 500, 230);
+    const nebula = this.add.graphics().setDepth(-10);
+    nebula.fillStyle(0x7651c8, 0.10);
+    nebula.fillEllipse(175, 440, 470, 330);
+    nebula.fillStyle(0x247eac, 0.075);
+    nebula.fillEllipse(555, 735, 450, 340);
+    nebula.fillStyle(0xc34b9b, 0.055);
+    nebula.fillEllipse(360, 1040, 560, 260);
 
-    // Thin orbital arcs add depth without using external art assets.
-    const arcs = this.add.graphics().setDepth(3);
-    arcs.lineStyle(1, 0x8794ff, 0.08);
-    arcs.strokeEllipse(360, 635, 620, 360);
-    arcs.strokeEllipse(360, 635, 690, 430);
+    const orbitalArcs = this.add.graphics().setDepth(-5);
+    orbitalArcs.lineStyle(1, 0x8794ff, 0.085);
+    orbitalArcs.strokeEllipse(360, 650, 650, 390);
+    orbitalArcs.strokeEllipse(360, 650, 710, 450);
   }
 
   createDriftingPlanets() {
-    const specs = [
-      { x: 92, y: 205, r: 34, color: 0x5b7cff, ring: false, speed: 0.22 },
-      { x: 620, y: 330, r: 48, color: 0xd6a66e, ring: true, speed: 0.15 },
-      { x: 105, y: 965, r: 57, color: 0x4da3ff, ring: true, speed: 0.12 },
-      { x: 620, y: 1090, r: 27, color: 0xff865e, ring: false, speed: 0.25 },
+    const planets = [
+      { x: 105, y: 220, radius: 34, color: 0x5b7cff, ring: false },
+      { x: 610, y: 430, radius: 51, color: 0xd9aa70, ring: true },
+      { x: 112, y: 920, radius: 44, color: 0x45a9f5, ring: true },
+      { x: 620, y: 1080, radius: 27, color: 0xff805b, ring: false },
     ];
 
-    specs.forEach((spec, index) => {
-      const group = this.add.container(spec.x, spec.y).setDepth(4);
-      const glow = this.add.circle(0, 0, spec.r * 1.55, spec.color, 0.08);
-      const body = this.add.circle(0, 0, spec.r, spec.color, 1);
-      body.setStrokeStyle(2, 0xffffff, 0.28);
-      const highlight = this.add.ellipse(-spec.r * 0.28, -spec.r * 0.34, spec.r * 0.78, spec.r * 0.42, 0xffffff, 0.19);
-      group.add([glow, body, highlight]);
+    planets.forEach((spec, index) => {
+      const container = this.add.container(spec.x, spec.y).setDepth(2);
+      const glow = this.add.circle(0, 0, spec.radius * 1.55, spec.color, 0.09);
+      const body = this.add.circle(0, 0, spec.radius, spec.color, 1);
+      body.setStrokeStyle(2, 0xffffff, 0.3);
+      const highlight = this.add.ellipse(
+        -spec.radius * 0.27, -spec.radius * 0.34,
+        spec.radius * 0.75, spec.radius * 0.4, 0xffffff, 0.2,
+      );
+      container.add([glow, body, highlight]);
 
       if (spec.ring) {
-        const ring = this.add.ellipse(0, 0, spec.r * 2.9, spec.r * 0.82, 0x000000, 0);
-        ring.setStrokeStyle(Math.max(5, spec.r * 0.16), 0xf3d08b, 0.8);
-        ring.setAngle(-24);
-        group.addAt(ring, 1);
+        const ring = this.add.ellipse(0, 0, spec.radius * 3, spec.radius * 0.82, 0x000000, 0);
+        ring.setStrokeStyle(Math.max(4, spec.radius * 0.13), 0xf0d18d, 0.82);
+        ring.setAngle(-22);
+        container.addAt(ring, 1);
       }
 
-      this.planets.push({ group, baseY: spec.y, phase: index * 1.7, speed: spec.speed });
+      this.driftingPlanets.push({
+        container,
+        originY: spec.y,
+        phase: index * 1.55,
+        speed: 0.00042 + index * 0.00007,
+      });
     });
   }
 
@@ -100,10 +117,10 @@ export default class MenuScene extends Phaser.Scene {
       color: '#f7f8ff',
       stroke: '#29366f',
       strokeThickness: 10,
-      shadow: { offsetX: 0, offsetY: 12, color: '#000000', blur: 22, fill: true, stroke: false },
+      shadow: { offsetX: 0, offsetY: 12, color: '#000000', blur: 22, fill: true },
     }).setOrigin(0.5).setDepth(10);
 
-    const accent = this.add.text(360, GAME.menu.titleY + 145, 'A LITTLE DROP. A BIG UNIVERSE.', {
+    const tagline = this.add.text(360, GAME.menu.titleY + 145, 'A LITTLE DROP. A BIG UNIVERSE.', {
       fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
       fontSize: '22px',
       fontStyle: 'bold',
@@ -112,50 +129,85 @@ export default class MenuScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(10);
 
     this.tweens.add({
-      targets: [title, accent],
-      y: '+=10',
-      duration: 2200,
+      targets: [title, tagline],
+      y: '+=9',
+      duration: 2300,
       ease: 'Sine.inOut',
       yoyo: true,
       repeat: -1,
     });
   }
 
-  createMenuControls() {
+  createMenu() {
+    this.createPlayButton();
+    this.createBestScore();
+    this.createSoundToggle();
+  }
+
+  createPlayButton() {
     const button = this.add.container(360, GAME.menu.playY).setDepth(20);
-    const shadow = this.add.rectangle(0, 10, GAME.menu.buttonWidth, GAME.menu.buttonHeight, 0x050817, 0.75).setOrigin(0.5);
-    const plate = this.add.rectangle(0, 0, GAME.menu.buttonWidth, GAME.menu.buttonHeight, 0x5965c8, 1).setOrigin(0.5);
-    plate.setStrokeStyle(3, 0xb4c6ff, 0.8);
-    const inner = this.add.rectangle(0, -5, GAME.menu.buttonWidth - 12, GAME.menu.buttonHeight - 12, 0x283b82, 1).setOrigin(0.5);
+    const shadow = this.add.rectangle(0, 10, GAME.menu.buttonWidth, GAME.menu.buttonHeight, 0x050817, 0.7);
+    const outer = this.add.rectangle(0, 0, GAME.menu.buttonWidth, GAME.menu.buttonHeight, 0x5965c8, 1);
+    outer.setStrokeStyle(3, 0xb4c6ff, 0.85);
+    const inner = this.add.rectangle(0, -4, GAME.menu.buttonWidth - 12, GAME.menu.buttonHeight - 12, 0x283b82, 1);
     const label = this.add.text(0, -5, 'PLAY', {
       fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
-      fontSize: '48px', fontStyle: 'bold', color: '#ffffff',
-      stroke: '#17235c', strokeThickness: 4,
+      fontSize: '48px',
+      fontStyle: 'bold',
+      color: '#ffffff',
+      stroke: '#17235c',
+      strokeThickness: 4,
     }).setOrigin(0.5);
-    button.add([shadow, plate, inner, label]);
+    button.add([shadow, outer, inner, label]);
 
-    const hitArea = this.add.rectangle(360, GAME.menu.playY, GAME.menu.buttonWidth, GAME.menu.buttonHeight, 0xffffff, 0.001)
-      .setDepth(21).setInteractive({ useHandCursor: true });
-    hitArea.on('pointerover', () => this.tweens.add({ targets: button, scale: 1.035, duration: 120, ease: 'Quad.Out' }));
-    hitArea.on('pointerout', () => this.tweens.add({ targets: button, scale: 1, duration: 140, ease: 'Quad.Out' }));
-    hitArea.on('pointerdown', () => this.startGame());
+    const hitArea = this.add.rectangle(
+      360, GAME.menu.playY, GAME.menu.buttonWidth, GAME.menu.buttonHeight, 0xffffff, 0.001,
+    ).setDepth(21).setInteractive({ useHandCursor: true });
 
-    const best = this.add.text(360, GAME.menu.bestY, 'BEST  0', {
+    hitArea.on('pointerover', () => {
+      this.tweens.add({ targets: button, scale: 1.035, duration: 130, ease: 'Quad.Out' });
+    });
+    hitArea.on('pointerout', () => {
+      this.tweens.add({ targets: button, scale: 1, duration: 150, ease: 'Quad.Out' });
+    });
+    hitArea.on('pointerdown', () => this.showMilestoneNotice());
+  }
+
+  createBestScore() {
+    let best = 0;
+    try {
+      best = Number(window.localStorage.getItem('cosmo-drop-best') || 0);
+      if (!Number.isFinite(best) || best < 0) best = 0;
+    } catch {
+      best = 0;
+    }
+
+    this.add.text(360, GAME.menu.bestY, 'BEST  ' + best.toLocaleString(), {
       fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
-      fontSize: '28px', fontStyle: 'bold', color: '#ffd978', letterSpacing: 3,
+      fontSize: '28px',
+      fontStyle: 'bold',
+      color: '#ffd978',
+      letterSpacing: 3,
     }).setOrigin(0.5).setDepth(20);
-    this.bestLabel = best;
+  }
 
-    const mute = this.add.container(640, 95).setDepth(20);
-    const muteBg = this.add.circle(0, 0, 36, COLORS.panel, 0.9).setStrokeStyle(2, COLORS.panelEdge, 0.8);
-    const muteText = this.add.text(0, 0, '♪', { fontSize: '36px', color: '#ffffff' }).setOrigin(0.5);
-    mute.add([muteBg, muteText]);
-    const muteHit = this.add.circle(640, 95, 42, 0xffffff, 0.001).setDepth(21).setInteractive({ useHandCursor: true });
-    let muted = false;
-    muteHit.on('pointerdown', () => {
-      muted = !muted;
-      muteText.setText(muted ? '×' : '♪');
-      muteText.setColor(muted ? '#ff8b9e' : '#ffffff');
+  createSoundToggle() {
+    const button = this.add.container(640, 92).setDepth(20);
+    const circle = this.add.circle(0, 0, 36, COLORS.panel, 0.92)
+      .setStrokeStyle(2, COLORS.panelEdge, 0.9);
+    const icon = this.add.text(0, -1, '♪', {
+      fontSize: '36px',
+      color: '#ffffff',
+      fontStyle: 'bold',
+    }).setOrigin(0.5);
+    button.add([circle, icon]);
+
+    const hitArea = this.add.circle(640, 92, 43, 0xffffff, 0.001)
+      .setDepth(21).setInteractive({ useHandCursor: true });
+    hitArea.on('pointerdown', () => {
+      this.soundEnabled = !this.soundEnabled;
+      icon.setText(this.soundEnabled ? '♪' : '×');
+      icon.setColor(this.soundEnabled ? '#ffffff' : '#ff8b9e');
     });
   }
 
@@ -163,54 +215,60 @@ export default class MenuScene extends Phaser.Scene {
     this.add.text(360, GAME.menu.instructionsY,
       'DROP PLANETS. MATCH TWO OF THE SAME TO MERGE THEM.\nDON’T OVERFLOW!', {
         fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
-        fontSize: '20px', fontStyle: 'bold', align: 'center',
-        color: '#b7c2e8', lineSpacing: 12,
+        fontSize: '20px',
+        fontStyle: 'bold',
+        align: 'center',
+        color: '#b7c2e8',
+        lineSpacing: 12,
       }).setOrigin(0.5).setDepth(10);
 
     this.add.text(360, 1208, 'A COSMIC PUZZLE ADVENTURE', {
       fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
-      fontSize: '15px', letterSpacing: 4, color: '#65719f',
+      fontSize: '15px',
+      letterSpacing: 4,
+      color: '#65719f',
     }).setOrigin(0.5).setDepth(10);
-  }
-
-  startGame() {
-    this.scene.start('GameScene');
   }
 
   showMilestoneNotice() {
     if (this.notice) return;
-    const shade = this.add.rectangle(360, 640, 720, 1280, 0x030615, 0.72).setDepth(50);
-    const panel = this.add.rectangle(360, 640, 540, 250, 0x171f49, 1).setDepth(51);
-    panel.setStrokeStyle(2, 0x7f91ef, 0.9);
-    const message = this.add.text(360, 610, 'THE UNIVERSE IS\nCOMING TOGETHER', {
-      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif', fontSize: '34px',
-      fontStyle: 'bold', align: 'center', color: '#ffffff', lineSpacing: 10,
-    }).setOrigin(0.5).setDepth(52);
-    const detail = this.add.text(360, 710, 'Core gameplay arrives in Milestone 2.', {
-      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif', fontSize: '19px', color: '#aeb7dc',
-    }).setOrigin(0.5).setDepth(52);
-    this.notice = [shade, panel, message, detail];
-    shade.setInteractive().on('pointerdown', () => this.dismissNotice());
-    this.input.keyboard?.once('keydown', () => this.dismissNotice());
+    const overlay = this.add.container(360, 640).setDepth(100);
+    const shade = this.add.rectangle(0, 0, GAME.width, GAME.height, 0x030615, 0.76)
+      .setInteractive();
+    const panel = this.add.rectangle(0, 0, 540, 250, 0x171f49, 1)
+      .setStrokeStyle(2, 0x7f91ef, 0.95);
+    const heading = this.add.text(0, -42, 'READY FOR LIFTOFF?', {
+      fontSize: '31px', fontStyle: 'bold', color: '#ffffff',
+    }).setOrigin(0.5);
+    const detail = this.add.text(0, 25, 'The dropper and physics arrive\nin the next milestone.', {
+      fontSize: '22px', align: 'center', color: '#b7c2e8', lineSpacing: 9,
+    }).setOrigin(0.5);
+    const close = this.add.text(0, 92, 'TAP TO CLOSE', {
+      fontSize: '17px', fontStyle: 'bold', color: '#8feaff', letterSpacing: 2,
+    }).setOrigin(0.5);
+    overlay.add([shade, panel, heading, detail, close]);
+    shade.on('pointerdown', () => overlay.destroy());
+    this.notice = overlay;
+    overlay.once(Phaser.GameObjects.Events.DESTROY, () => { this.notice = null; });
   }
 
-  dismissNotice() {
-    this.notice?.forEach((item) => item.destroy());
-    this.notice = null;
+  handleResize() {
+    // Phaser.Scale.FIT keeps the 720x1280 logical composition intact.
+    // This hook is intentionally reserved for future layout-specific adjustments.
   }
 
   update(time) {
     this.starLayers.forEach((layer) => {
-      layer.forEach(({ dot, speed, phase }) => {
-        dot.y += speed;
-        dot.alpha = 0.35 + (Math.sin(time * 0.0015 + phase) + 1) * 0.24;
-        if (dot.y > 1290) dot.y = -10;
+      layer.forEach(({ object, speed, phase, baseAlpha }) => {
+        object.y += speed;
+        object.alpha = baseAlpha * (0.72 + 0.28 * Math.sin(time * 0.0014 + phase));
+        if (object.y > GAME.height + 8) object.y = -8;
       });
     });
 
-    this.planets.forEach(({ group, baseY, phase, speed }) => {
-      group.y = baseY + Math.sin(time * 0.00045 + phase) * 13;
-      group.rotation = Math.sin(time * 0.0003 + phase) * 0.045;
+    this.driftingPlanets.forEach(({ container, originY, phase, speed }) => {
+      container.y = originY + Math.sin(time * speed + phase) * 13;
+      container.rotation = Math.sin(time * speed * 0.7 + phase) * 0.045;
     });
   }
 }
