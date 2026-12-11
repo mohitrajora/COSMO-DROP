@@ -155,7 +155,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   createChamber() {
-    this.matter.world.setBounds(BOX.left, BOX.top, BOX.right - BOX.left, BOX.bottom - BOX.top, 22, false, true, true, false);
+    this.matter.world.setBounds(BOX.left, BOX.top, BOX.right - BOX.left, BOX.bottom - BOX.top, 22, true, true, false, true);
     this.add.rectangle(360, 735, 528, 555, 0x26275e, 0.36).setDepth(-2);
     this.add.rectangle(108, 735, 24, 555, 0x5965a6, 0.72).setDepth(7);
     this.add.rectangle(612, 735, 24, 555, 0x5965a6, 0.72).setDepth(7);
