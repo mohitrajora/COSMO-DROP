@@ -56,6 +56,8 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         aimX: scene?.aimX ?? null,
         dropping: scene?.dropping ?? false,
         paused: scene?.paused ?? false,
+        keyDownCount: scene?.keyDownCount ?? 0,
+        lastKeyCode: scene?.lastKeyCode ?? null,
       };
     },
   };
