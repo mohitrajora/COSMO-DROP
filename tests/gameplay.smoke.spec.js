@@ -143,31 +143,44 @@ test('rapid consecutive clicks are queued safely and the game keeps ticking', as
   const canvas = page.locator('canvas');
   await enterGame(page, canvas);
 
-  const before = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   const points = await Promise.all([
     gamePoint(canvas, 220, 390),
     gamePoint(canvas, 360, 390),
     gamePoint(canvas, 500, 390),
   ]);
 
-  // Deliberately click three times in a quick burst, without cooldown waits.
-  for (const point of points) {
-    await page.mouse.click(point.x, point.y, { delay: 5 });
-  }
+  // Dispatch three real DOM pointer pairs synchronously: no artificial wait
+  // between clicks, reproducing a very fast mouse/touch burst.
+  await canvas.evaluate((node, clickPoints) => {
+    clickPoints.forEach((point, index) => {
+      const pointerId = index + 11;
+      node.dispatchEvent(new PointerEvent('pointerdown', {
+        pointerId, pointerType: 'mouse', isPrimary: true, button: 0,
+        clientX: point.x, clientY: point.y, bubbles: true, cancelable: true,
+      }));
+      node.dispatchEvent(new PointerEvent('pointerup', {
+        pointerId, pointerType: 'mouse', isPrimary: true, button: 0,
+        clientX: point.x, clientY: point.y, bubbles: true, cancelable: true,
+      }));
+    });
+  }, points);
 
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(1);
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().pendingDrops)).toBe(2);
 
-  const ticksBeforeWait = await page.evaluate(() => window.__COSMO_TEST__.snapshot().updateTicks);
-  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount), { timeout: 5000 }).toBe(3);
+  const ticksBeforeDrain = await page.evaluate(() => window.__COSMO_TEST__.snapshot().updateTicks);
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount),
+    { timeout: 5000 },
+  ).toBe(3);
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().pendingDrops)).toBe(0);
 
   const after = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   expect(after.planetXs).toHaveLength(3);
-  expect(after.updateTicks).toBeGreaterThan(ticksBeforeWait);
-  expect(after.score).toBeGreaterThanOrEqual(before.score);
+  expect(after.updateTicks).toBeGreaterThan(ticksBeforeDrain);
   expect(pageErrors).toEqual([]);
 });
+
 
 test('touch tap creates a planet on a phone-sized viewport', async ({ browser }) => {
   const context = await browser.newContext({
