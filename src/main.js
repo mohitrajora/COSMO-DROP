@@ -96,7 +96,9 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
       const scene = game.scene.getScene('GameScene');
       scene.spawnPlanet(300, 900, 0, false);
       scene.spawnPlanet(324, 900, 0, false);
-      scene.spawnPlanet(340, 900, 1, false);
+      // This tier-2 ball is clear of both original tier-1 planets, but
+      // overlaps the tier-2 result at the midpoint after the first merge.
+      scene.spawnPlanet(312, 936, 1, false);
     },
     spawnSupernovaPair() {
       const scene = game.scene.getScene('GameScene');
