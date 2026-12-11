@@ -214,27 +214,35 @@ export default class GameScene extends Phaser.Scene {
   }
 
   bindControls() {
-    // Start aiming anywhere in the play area. Keep tracking the pointer while
-    // the player drags, then drop on release even if the pointer is over the box.
+    // Poll continuously so touch and mouse drags are handled consistently.
+    this.input.setPollAlways();
     this.isAiming = false;
-    this.input.on('pointerdown', (pointer) => {
-      if (this.paused || pointer.y < 250 || pointer.y > BOX.bottom) return;
+
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer) => {
+      if (this.paused) return;
+      const point = pointer.positionToCamera(this.cameras.main);
+      if (point.y < 250 || point.y > BOX.bottom) return;
       this.isAiming = true;
-      this.setAimFromPointer(pointer);
+      this.setAimX(point.x);
     });
-    this.input.on('pointermove', (pointer) => {
-      if (this.isAiming && pointer.isDown && !this.paused) {
-        this.setAimFromPointer(pointer);
-      }
+
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer) => {
+      if (!this.isAiming || this.paused) return;
+      const point = pointer.positionToCamera(this.cameras.main);
+      this.setAimX(point.x);
     });
-    this.input.on('pointerup', (pointer) => {
+
+    const finishAim = (pointer) => {
       if (!this.isAiming) return;
       this.isAiming = false;
-      if (!this.paused) {
-        this.setAimFromPointer(pointer);
-        this.dropPlanet(this.aimX);
-      }
-    });
+      if (this.paused) return;
+      const point = pointer.positionToCamera(this.cameras.main);
+      this.setAimX(point.x);
+      this.dropPlanet(this.aimX);
+    };
+
+    this.input.on(Phaser.Input.Events.POINTER_UP, finishAim);
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, finishAim);
 
     this.input.keyboard?.on('keydown-LEFT', () => this.setAimX(this.aimX - 24));
     this.input.keyboard?.on('keydown-RIGHT', () => this.setAimX(this.aimX + 24));
