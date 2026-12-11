@@ -64,6 +64,13 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         scoreDisplayText: scene?.scoreText?.text ?? null,
         highestTierReached: scene?.highestTierReached ?? 0,
         evolutionName: scene?.evolutionName?.text ?? '',
+        planetDepths: planets.map((planet) => planet.depth),
+        hudShelfDepth: scene?.hudShelf?.depth ?? null,
+        hudShelfTop: scene?.hudShelf ? scene.hudShelf.y - scene.hudShelf.height / 2 : null,
+        evolutionTitleDepth: scene?.evolutionTitle?.depth ?? null,
+        evolutionIconDepth: scene?.evolutionIcons?.[0]?.depth ?? null,
+        evolutionNameDepth: scene?.evolutionName?.depth ?? null,
+        instructionDepth: scene?.instructionText?.depth ?? null,
         saved: loadSave(),
         pendingDrops: scene?.pendingDrops?.length ?? 0,
         updateTicks: scene?.updateTicks ?? 0,
@@ -98,6 +105,10 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
     },
     setMusicEnabled(enabled) {
       return saveAudioSettings({ musicEnabled: Boolean(enabled) });
+    },
+    spawnLargestPlanet() {
+      const scene = game.scene.getScene('GameScene');
+      scene.spawnPlanet(360, 900, PLANET_TIERS.length - 1, false);
     },
     spawnMatchingPair() {
       const scene = game.scene.getScene('GameScene');
