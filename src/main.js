@@ -51,6 +51,8 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         score: scene?.score ?? null,
         firstPlanetX: planets[0]?.x ?? null,
         firstPlanetY: planets[0]?.y ?? null,
+        lastPlanetX: planets.at(-1)?.x ?? null,
+        lastPlanetY: planets.at(-1)?.y ?? null,
         aimX: scene?.aimX ?? null,
         dropping: scene?.dropping ?? false,
         paused: scene?.paused ?? false,
