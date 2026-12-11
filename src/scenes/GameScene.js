@@ -46,6 +46,7 @@ export default class GameScene extends Phaser.Scene {
     this.dangerWarningActive = false;
     this.longestOverflowMs = 0;
     this.gameOverOverlay = null;
+    this.restartRequested = false;
     this.paused = false;
     this.shakes = 1;
     this.vacuums = 1;
@@ -58,6 +59,8 @@ export default class GameScene extends Phaser.Scene {
   }
 
   create() {
+    const resumeMatterAfterRestart = this.restartRequested;
+    this.restartRequested = false;
     this.isReady = false;
     // Refresh storage at scene start so choices made on the menu are carried
     // into this run even though Phaser constructs scenes up front.
@@ -99,7 +102,7 @@ export default class GameScene extends Phaser.Scene {
     this.nextLevel = this.randomNextLevel(this.currentLevel);
     this.highestTierReached = 0;
     this.scoreTween = null;
-    this.matter.world.resume();
+    if (resumeMatterAfterRestart) this.matter.world.resume();
 
     this.cameras.main.setBackgroundColor('#101033');
     this.drawBackground();
@@ -270,11 +273,10 @@ export default class GameScene extends Phaser.Scene {
 
     const handleUiTap = (event, point) => {
       if (this.gameOver) {
+        // Game Over buttons are real Phaser interactive objects. Consume drop
+        // input here while allowing Phaser's input manager to dispatch button
+        // pointer events to those controls.
         event.preventDefault();
-        if (point.y >= 755 && point.y <= 840) {
-          if (point.x >= 100 && point.x <= 360) this.restartGame();
-          else if (point.x >= 370 && point.x <= 620) this.returnToMenu();
-        }
         return true;
       }
 
@@ -883,15 +885,23 @@ export default class GameScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     const restartButton = this.add.rectangle(-130, 170, 230, 76, 0x5543b5, 1)
-      .setStrokeStyle(2, 0xa897ff, 1);
+      .setStrokeStyle(2, 0xa897ff, 1)
+      .setInteractive({ useHandCursor: true });
+    restartButton.on('pointerdown', () => this.restartGame());
+    restartButton.on('pointerover', () => restartButton.setFillStyle(0x6651cc, 1));
+    restartButton.on('pointerout', () => restartButton.setFillStyle(0x5543b5, 1));
     const restartText = this.add.text(-130, 170, 'PLAY AGAIN', {
       fontSize: '22px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 1,
-    }).setOrigin(0.5);
+    }).setOrigin(0.5).setDepth(1);
     const menuButton = this.add.rectangle(130, 170, 230, 76, 0x283866, 1)
-      .setStrokeStyle(2, 0x7185c8, 1);
+      .setStrokeStyle(2, 0x7185c8, 1)
+      .setInteractive({ useHandCursor: true });
+    menuButton.on('pointerdown', () => this.returnToMenu());
+    menuButton.on('pointerover', () => menuButton.setFillStyle(0x344b8a, 1));
+    menuButton.on('pointerout', () => menuButton.setFillStyle(0x283866, 1));
     const menuText = this.add.text(130, 170, 'MAIN MENU', {
       fontSize: '22px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 1,
-    }).setOrigin(0.5);
+    }).setOrigin(0.5).setDepth(1);
     const hint = this.add.text(0, 235, 'ENTER  ·  PLAY AGAIN        ESC  ·  MENU', {
       fontSize: '14px', fontStyle: 'bold', color: '#9ca9d6', letterSpacing: 1,
     }).setOrigin(0.5);
@@ -904,6 +914,7 @@ export default class GameScene extends Phaser.Scene {
 
   restartGame() {
     if (!this.gameOver) return;
+    this.restartRequested = true;
     this.scene.restart();
   }
 
