@@ -24,7 +24,7 @@ export default class GameScene extends Phaser.Scene {
     super('GameScene');
     this.planets = new Map();
     this.score = 0;
-    this.best = Number(localStorage.getItem('cosmo-best') || 0);
+    this.best = 0;\n    try {\n      this.best = Number(window.localStorage.getItem('cosmo-best') || 0);\n      if (!Number.isFinite(this.best) || this.best < 0) this.best = 0;\n    } catch {\n      this.best = 0;\n    }
     this.nextLevel = 3;
     this.dropping = false;
     this.paused = false;
@@ -282,7 +282,7 @@ export default class GameScene extends Phaser.Scene {
       if (this.score > this.best) {
         this.best = this.score;
         this.bestText.setText(this.best.toLocaleString());
-        localStorage.setItem('cosmo-best', String(this.best));
+        try { window.localStorage.setItem('cosmo-best', String(this.best)); } catch { /* storage can be unavailable */ }
       }
       this.showFloatingText(x, y - LEVELS[level].r, this.combo > 1 ? 'COMBO x' + this.combo + '!' : '+' + points, this.combo > 1 ? '#ffd34d' : '#ffffff');
       this.tweens.add({ targets: merged, scale: 1.12, duration: 120, yoyo: true, ease: 'Back.Out' });
