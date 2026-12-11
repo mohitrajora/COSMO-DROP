@@ -23,6 +23,11 @@ export const GAME = {
     floatingTextDurationMs: 850,
     floatingTextRisePx: 55,
   },
+  danger: {
+    lineY: 440,
+    freshDropGraceMs: 1500,
+    overflowDurationMs: 2500,
+  },
   backgroundStars: {
     farCount: 105,
     midCount: 58,
