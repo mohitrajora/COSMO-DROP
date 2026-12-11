@@ -6,6 +6,7 @@ export default class BootScene extends Phaser.Scene {
   }
 
   create() {
-    this.scene.start('GameScene');
+    // Milestone 1 has no external assets: all artwork is generated at runtime.
+    this.scene.start('MenuScene');
   }
 }
