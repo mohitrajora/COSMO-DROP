@@ -68,10 +68,6 @@ test('clean run, current/next queue, mouse drag, gravity and keyboard work', asy
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Space');
   const afterKeys = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
-  console.log('Keyboard QA:', {
-    before: { count: beforeKeys.planetCount, keys: beforeKeys.keyDownCount, pending: beforeKeys.pendingDrops },
-    after: { count: afterKeys.planetCount, keys: afterKeys.keyDownCount, last: afterKeys.lastKeyCode, pending: afterKeys.pendingDrops, dropping: afterKeys.dropping },
-  });
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(3);
   expect(pageErrors).toEqual([]);
 });
@@ -271,7 +267,6 @@ test('a newly merged planet can trigger a chain reaction on the following physic
   expect(state.mergeCount).toBe(2);
   expect(state.score).toBe(15);
   expect(state.combo).toBe(2);
-  console.log('Chain reaction browser errors:', pageErrors);
   expect(pageErrors).toEqual([]);
 });
 
