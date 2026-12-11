@@ -31,7 +31,7 @@ export default class GameScene extends Phaser.Scene {
     } catch {
       this.best = 0;
     }
-    this.nextLevel = 3;
+    this.nextLevel = Phaser.Math.Between(0, 4);
     this.dropping = false;
     this.paused = false;
     this.shakes = 1;
@@ -50,7 +50,6 @@ export default class GameScene extends Phaser.Scene {
     this.createEvolution();
     this.createPowerButtons();
     this.createPreview();
-    this.createInitialStack();
     this.bindControls();
     this.matter.world.on('collisionstart', (event) => {
       event.pairs.forEach(({ bodyA, bodyB }) => this.mergeCollision(bodyA, bodyB));
@@ -204,60 +203,90 @@ export default class GameScene extends Phaser.Scene {
     this.updateAimGuide();
   }
 
-  createInitialStack() {
-    const seeds = [
-      [190, 950, 5], [265, 970, 4], [335, 975, 2], [405, 975, 2],
-      [500, 940, 6], [225, 865, 3], [300, 875, 4], [470, 850, 6],
-      [535, 975, 1], [570, 985, 0], [390, 910, 1],
-    ];
-    seeds.forEach(([x, y, level]) => this.spawnPlanet(x, y, level, true));
-  }
-
   bindControls() {
-    // Use Phaser's world-space pointer coordinates. The canvas is FIT-scaled
-    // and centered with CSS, so avoid manual DOM/canvas coordinate arithmetic.
+    // Use native Pointer Events on the actual Phaser canvas. This avoids
+    // ambiguity between CSS-scaled canvas coordinates and scene input coords.
+    const canvas = this.game.canvas;
+    canvas.style.touchAction = 'none';
+
     this.isAiming = false;
-    this.input.setPollAlways();
+    this.activePointerId = null;
 
-    const readPoint = (pointer) => ({
-      x: pointer.worldX,
-      y: pointer.worldY,
-    });
-
-    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer) => {
-      if (this.paused || this.dropping) return;
-      const point = readPoint(pointer);
-      // Accept a press anywhere above the chamber floor; this also supports
-      // a simple tap-to-drop when the player doesn't drag.
-      if (point.y < 250 || point.y > BOX.bottom + 40) return;
-      this.isAiming = true;
-      this.setAimX(point.x);
-    });
-
-    this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer) => {
-      if (!this.isAiming || this.paused) return;
-      this.setAimX(readPoint(pointer).x);
-    });
-
-    const release = (pointer) => {
-      if (!this.isAiming) return;
-      this.isAiming = false;
-      if (this.paused || this.dropping) return;
-      const point = readPoint(pointer);
-      this.setAimX(point.x);
-      this.dropPlanet(this.aimX);
+    const toGamePoint = (event) => {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return { x: this.aimX, y: 0 };
+      return {
+        x: ((event.clientX - rect.left) / rect.width) * W,
+        y: ((event.clientY - rect.top) / rect.height) * H,
+      };
     };
 
-    this.input.on(Phaser.Input.Events.POINTER_UP, release);
-    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, release);
-    this.input.on(Phaser.Input.Events.GAME_OUT, () => {
-      // Do not leave the input state latched if the pointer exits the canvas.
+    const onPointerDown = (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (this.paused || this.dropping || this.activePointerId !== null) return;
+      const point = toGamePoint(event);
+      if (point.y < 250 || point.y > BOX.bottom + 40) return;
+
+      event.preventDefault();
+      this.isAiming = true;
+      this.activePointerId = event.pointerId;
+      try {
+        canvas.setPointerCapture(event.pointerId);
+      } catch {
+        // Pointer capture is not available in every embedded browser.
+      }
+      this.setAimX(point.x);
+    };
+
+    const onPointerMove = (event) => {
+      if (!this.isAiming || event.pointerId !== this.activePointerId || this.paused) return;
+      event.preventDefault();
+      this.setAimX(toGamePoint(event).x);
+    };
+
+    const finishPointer = (event, shouldDrop) => {
+      if (!this.isAiming || event.pointerId !== this.activePointerId) return;
+      if (shouldDrop && !this.paused && !this.dropping) {
+        this.setAimX(toGamePoint(event).x);
+        this.dropPlanet(this.aimX);
+      }
       this.isAiming = false;
-    });
+      this.activePointerId = null;
+    };
+
+    const onPointerUp = (event) => finishPointer(event, true);
+    const onPointerCancel = (event) => finishPointer(event, false);
+    const onLostCapture = (event) => finishPointer(event, false);
+    const onWindowBlur = () => {
+      this.isAiming = false;
+      this.activePointerId = null;
+    };
+
+    canvas.addEventListener('pointerdown', onPointerDown, { passive: false });
+    canvas.addEventListener('pointermove', onPointerMove, { passive: false });
+    canvas.addEventListener('pointerup', onPointerUp, { passive: false });
+    canvas.addEventListener('pointercancel', onPointerCancel, { passive: false });
+    canvas.addEventListener('lostpointercapture', onLostCapture);
+    window.addEventListener('blur', onWindowBlur);
 
     this.input.keyboard?.on('keydown-LEFT', () => this.setAimX(this.aimX - 24));
     this.input.keyboard?.on('keydown-RIGHT', () => this.setAimX(this.aimX + 24));
+    this.input.keyboard?.on('keydown-A', () => this.setAimX(this.aimX - 24));
+    this.input.keyboard?.on('keydown-D', () => this.setAimX(this.aimX + 24));
     this.input.keyboard?.on('keydown-SPACE', () => this.dropPlanet(this.aimX));
+    this.input.keyboard?.on('keydown-DOWN', () => this.dropPlanet(this.aimX));
+    this.input.keyboard?.on('keydown-ENTER', () => this.dropPlanet(this.aimX));
+    this.input.keyboard?.on('keydown-ESC', () => this.togglePause());
+    this.input.keyboard?.on('keydown-P', () => this.togglePause());
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('pointercancel', onPointerCancel);
+      canvas.removeEventListener('lostpointercapture', onLostCapture);
+      window.removeEventListener('blur', onWindowBlur);
+    });
   }
 
   setAimFromPointer(pointer) {
