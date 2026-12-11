@@ -62,8 +62,14 @@ test('clean run, current/next queue, mouse drag, gravity and keyboard work', asy
   expect(afterDrag.lastPlanetX).toBeGreaterThan(480);
 
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().dropping)).toBe(false);
+  const beforeKeys = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Space');
+  const afterKeys = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  console.log('Keyboard QA:', {
+    before: { count: beforeKeys.planetCount, keys: beforeKeys.keyDownCount, pending: beforeKeys.pendingDrops },
+    after: { count: afterKeys.planetCount, keys: afterKeys.keyDownCount, last: afterKeys.lastKeyCode, pending: afterKeys.pendingDrops, dropping: afterKeys.dropping },
+  });
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(3);
   expect(pageErrors).toEqual([]);
 });
