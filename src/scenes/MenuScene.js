@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME, COLORS } from '../config.js';
+import { loadSave, saveAudioSettings, markTutorialSeen } from '../systems/Storage.js';
 
 const randomBetween = (min, max) => Phaser.Math.FloatBetween(min, max);
 
@@ -8,11 +9,14 @@ export default class MenuScene extends Phaser.Scene {
     super('MenuScene');
     this.starLayers = [];
     this.driftingPlanets = [];
-    this.soundEnabled = true;
+    this.saveData = loadSave();
+    this.soundEnabled = !this.saveData.muted;
     this.notice = null;
   }
 
   create() {
+    this.saveData = loadSave();
+    this.soundEnabled = !this.saveData.muted;
     this.createSpaceBackground();
     this.createNebula();
     this.createDriftingPlanets();
@@ -174,15 +178,9 @@ export default class MenuScene extends Phaser.Scene {
   }
 
   createBestScore() {
-    let best = 0;
-    try {
-      best = Number(window.localStorage.getItem('cosmo-best') || 0);
-      if (!Number.isFinite(best) || best < 0) best = 0;
-    } catch {
-      best = 0;
-    }
+    const best = loadSave().bestScore;
 
-    this.add.text(360, GAME.menu.bestY, 'BEST  ' + best.toLocaleString(), {
+    this.bestScoreText = this.add.text(360, GAME.menu.bestY, 'BEST  ' + best.toLocaleString(), {
       fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
       fontSize: '28px',
       fontStyle: 'bold',
@@ -195,9 +193,9 @@ export default class MenuScene extends Phaser.Scene {
     const button = this.add.container(640, 92).setDepth(20);
     const circle = this.add.circle(0, 0, 36, COLORS.panel, 0.92)
       .setStrokeStyle(2, COLORS.panelEdge, 0.9);
-    const icon = this.add.text(0, -1, '♪', {
+    const icon = this.add.text(0, -1, this.soundEnabled ? '♪' : '×', {
       fontSize: '36px',
-      color: '#ffffff',
+      color: this.soundEnabled ? '#ffffff' : '#ff8b9e',
       fontStyle: 'bold',
     }).setOrigin(0.5);
     button.add([circle, icon]);
@@ -206,6 +204,10 @@ export default class MenuScene extends Phaser.Scene {
       .setDepth(21).setInteractive({ useHandCursor: true });
     hitArea.on('pointerdown', () => {
       this.soundEnabled = !this.soundEnabled;
+      this.saveData = saveAudioSettings({
+        muted: !this.soundEnabled,
+        musicEnabled: this.saveData.musicEnabled,
+      });
       icon.setText(this.soundEnabled ? '♪' : '×');
       icon.setColor(this.soundEnabled ? '#ffffff' : '#ff8b9e');
     });
@@ -231,6 +233,9 @@ export default class MenuScene extends Phaser.Scene {
   }
 
   startGame() {
+    // The menu keeps the basic controls visible before play; remember that
+    // the player has now seen the first-run instructions.
+    this.saveData = markTutorialSeen();
     this.scene.start('GameScene');
   }
 
