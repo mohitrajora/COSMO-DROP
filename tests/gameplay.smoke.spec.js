@@ -137,6 +137,38 @@ test('matching planets merge, score increases and best score is saved', async ({
 });
 
 
+test('rapid consecutive clicks are queued safely and the game keeps ticking', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  const before = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  const points = await Promise.all([
+    gamePoint(canvas, 220, 390),
+    gamePoint(canvas, 360, 390),
+    gamePoint(canvas, 500, 390),
+  ]);
+
+  // Deliberately click three times in a quick burst, without cooldown waits.
+  for (const point of points) {
+    await page.mouse.click(point.x, point.y, { delay: 5 });
+  }
+
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().pendingDrops)).toBe(2);
+
+  const ticksBeforeWait = await page.evaluate(() => window.__COSMO_TEST__.snapshot().updateTicks);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount), { timeout: 5000 }).toBe(3);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().pendingDrops)).toBe(0);
+
+  const after = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(after.planetXs).toHaveLength(3);
+  expect(after.updateTicks).toBeGreaterThan(ticksBeforeWait);
+  expect(after.score).toBeGreaterThanOrEqual(before.score);
+  expect(pageErrors).toEqual([]);
+});
+
 test('touch tap creates a planet on a phone-sized viewport', async ({ browser }) => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
