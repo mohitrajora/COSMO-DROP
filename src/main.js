@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME } from './config.js';
 import BootScene from './scenes/BootScene.js';
 import MenuScene from './scenes/MenuScene.js';
+import GameScene from './scenes/GameScene.js';
 
 const gameConfig = {
   type: Phaser.AUTO,
@@ -33,7 +34,7 @@ const gameConfig = {
       debug: false,
     },
   },
-  scene: [BootScene, MenuScene],
+  scene: [BootScene, MenuScene, GameScene],
 };
 
 const game = new Phaser.Game(gameConfig);
