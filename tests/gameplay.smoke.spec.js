@@ -432,6 +432,7 @@ test('Game Over Play Again restarts a clean run and preserves the saved best sco
     restartRequested: restartTapState.restartRequested,
     ready: restartTapState.ready,
     scenes: restartTapState.activeSceneKeys,
+    pageErrors,
   });
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().gameOver)).toBe(false);
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().ready)).toBe(true);
@@ -468,6 +469,7 @@ test('Game Over Main Menu button returns to the menu scene', async ({ page }) =>
     lastGameOverTap: menuTapState.lastGameOverTap,
     menuRequested: menuTapState.menuRequested,
     scenes: menuTapState.activeSceneKeys,
+    pageErrors,
   });
   await expect.poll(
     () => page.evaluate(() => window.__COSMO_TEST__.snapshot().activeSceneKeys.includes('MenuScene')),
