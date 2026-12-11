@@ -76,6 +76,10 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
       scene.spawnPlanet(315, 900, 0, false);
       scene.spawnPlanet(340, 900, 0, false);
     },
+    burstDrops(xs) {
+      const scene = game.scene.getScene('GameScene');
+      xs.forEach((x) => scene.dropPlanet(x));
+    },
   };
 }
 
