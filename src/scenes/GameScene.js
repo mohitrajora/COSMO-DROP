@@ -70,6 +70,7 @@ export default class GameScene extends Phaser.Scene {
     this.createTextures();
     this.createHeader();
     this.createChamber();
+    this.createBottomHudShelf();
     this.createEvolution();
     this.createPowerButtons();
     this.createPreview();
@@ -130,8 +131,27 @@ export default class GameScene extends Phaser.Scene {
     this.aimGuide = this.add.graphics().setDepth(6);
   }
 
+  createBottomHudShelf() {
+    // Planet artwork (including glows and orbital rings) must never visually
+    // compete with the evolution strip or power controls below the chamber.
+    this.hudShelf = this.add.rectangle(
+      W / 2,
+      (1034 + H) / 2,
+      W,
+      H - 1034,
+      0x101431,
+      0.985,
+    ).setDepth(12);
+
+    this.hudShelfTopLine = this.add.rectangle(
+      W / 2, 1034, W, 2, 0x6574c7, 0.42,
+    ).setDepth(13);
+  }
+
   createEvolution() {
-    this.add.text(360, 1050, 'EVOLUTION', { fontSize: '16px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4 }).setOrigin(0.5);
+    this.evolutionTitle = this.add.text(360, 1050, 'EVOLUTION', {
+      fontSize: '16px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4,
+    }).setOrigin(0.5).setDepth(16);
     this.evolutionIcons = [];
     this.evolutionRings = [];
     const startX = 72;
@@ -141,19 +161,19 @@ export default class GameScene extends Phaser.Scene {
       const ring = this.add.circle(x, 1100, 21, 0xffffff, 0)
         .setStrokeStyle(2, 0xffd34d, i === 0 ? 0.95 : 0)
         .setVisible(i === 0)
-        .setDepth(3);
-      const icon = this.add.image(x, 1100, 'cosmo-' + i).setDepth(4);
+        .setDepth(17);
+      const icon = this.add.image(x, 1100, 'cosmo-' + i).setDepth(18);
       icon.setDisplaySize(34, 34);
       icon.setAlpha(i === 0 ? 1 : 0.48);
       this.evolutionIcons.push(icon);
       this.evolutionRings.push(ring);
       if (i < PLANET_TIERS.length - 1) {
-        this.add.text(x + 28, 1100, '›', { fontSize: '28px', color: '#8794d6' }).setOrigin(0.5);
+        this.add.text(x + 28, 1100, '›', { fontSize: '28px', color: '#8794d6' }).setOrigin(0.5).setDepth(16);
       }
     });
     this.evolutionName = this.add.text(360, 1130, 'STARDUST', {
       fontSize: '12px', fontStyle: 'bold', color: '#b9c7ff', letterSpacing: 2,
-    }).setOrigin(0.5);
+    }).setOrigin(0.5).setDepth(16);
   }
 
   updateEvolutionProgress(tierIndex) {
@@ -174,9 +194,9 @@ export default class GameScene extends Phaser.Scene {
   createPowerButtons() {
     this.makePill(205, 1180, 'SHAKE', this.shakes);
     this.makePill(515, 1180, 'VACUUM', this.vacuums);
-    this.add.text(360, 1250, 'DRAG TO AIM  ·  RELEASE TO DROP', {
+    this.instructionText = this.add.text(360, 1250, 'DRAG TO AIM  ·  RELEASE TO DROP', {
       fontSize: '16px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 2,
-    }).setOrigin(0.5);
+    }).setOrigin(0.5).setDepth(22);
   }
 
   createPreview() {
@@ -190,6 +210,7 @@ export default class GameScene extends Phaser.Scene {
   bindControls() {
     const canvas = this.game.canvas;
     canvas.style.touchAction = 'none';
+    canvas.style.outline = 'none';
     canvas.tabIndex = 0;
     this.isAiming = false;
     this.activePointerId = null;
