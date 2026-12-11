@@ -1,8 +1,8 @@
-import { PLANET_TIERS } from '../config.js';
+import { GAME, PLANET_TIERS } from '../config.js';
 
-export const COMBO_WINDOW_MS = 1200;
-export const MAX_COMBO_MULTIPLIER = 5;
-export const SUPERNOVA_BONUS = 500;
+export const COMBO_WINDOW_MS = GAME.scoring.comboWindowMs;
+export const MAX_COMBO_MULTIPLIER = GAME.scoring.maxComboMultiplier;
+export const SUPERNOVA_BONUS = GAME.scoring.supernovaBonus;
 
 /**
  * Score rules are kept separate from scene rendering so they can be tested
