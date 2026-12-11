@@ -18,8 +18,8 @@ export default class MenuScene extends Phaser.Scene {
     this.createMenuControls();
     this.createFooter();
 
-    this.input.keyboard?.on('keydown-ENTER', () => this.showMilestoneNotice());
-    this.input.keyboard?.on('keydown-SPACE', () => this.showMilestoneNotice());
+    this.input.keyboard?.on('keydown-ENTER', () => this.startGame());
+    this.input.keyboard?.on('keydown-SPACE', () => this.startGame());
   }
 
   createSpaceBackdrop() {
@@ -138,7 +138,7 @@ export default class MenuScene extends Phaser.Scene {
       .setDepth(21).setInteractive({ useHandCursor: true });
     hitArea.on('pointerover', () => this.tweens.add({ targets: button, scale: 1.035, duration: 120, ease: 'Quad.Out' }));
     hitArea.on('pointerout', () => this.tweens.add({ targets: button, scale: 1, duration: 140, ease: 'Quad.Out' }));
-    hitArea.on('pointerdown', () => this.showMilestoneNotice());
+    hitArea.on('pointerdown', () => this.startGame());
 
     const best = this.add.text(360, GAME.menu.bestY, 'BEST  0', {
       fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
@@ -173,7 +173,7 @@ export default class MenuScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(10);
   }
 
-  showMilestoneNotice() {
+  startGame() {\n    this.scene.start('GameScene');\n  }\n\n  showMilestoneNotice() {
     if (this.notice) return;
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x030615, 0.72).setDepth(50);
     const panel = this.add.rectangle(360, 640, 540, 250, 0x171f49, 1).setDepth(51);
