@@ -269,15 +269,31 @@ export default class GameScene extends Phaser.Scene {
     canvas.addEventListener('lostpointercapture', onLostCapture);
     window.addEventListener('blur', onWindowBlur);
 
-    this.input.keyboard?.on('keydown-LEFT', () => this.setAimX(this.aimX - 24));
-    this.input.keyboard?.on('keydown-RIGHT', () => this.setAimX(this.aimX + 24));
-    this.input.keyboard?.on('keydown-A', () => this.setAimX(this.aimX - 24));
-    this.input.keyboard?.on('keydown-D', () => this.setAimX(this.aimX + 24));
-    this.input.keyboard?.on('keydown-SPACE', () => this.dropPlanet(this.aimX));
-    this.input.keyboard?.on('keydown-DOWN', () => this.dropPlanet(this.aimX));
-    this.input.keyboard?.on('keydown-ENTER', () => this.dropPlanet(this.aimX));
-    this.input.keyboard?.on('keydown-ESC', () => this.togglePause());
-    this.input.keyboard?.on('keydown-P', () => this.togglePause());
+    // Native key events are used for consistent behaviour when the canvas is
+    // CSS-scaled, embedded, or running inside a mobile/desktop browser wrapper.
+    const onKeyDown = (event) => {
+      const code = event.code;
+      const isDropKey = code === 'Space' || code === 'ArrowDown' || code === 'Enter';
+      const isPauseKey = code === 'Escape' || code === 'KeyP';
+      if (isDropKey) event.preventDefault();
+
+      if (event.repeat && (isDropKey || isPauseKey)) return;
+
+      if (isPauseKey) {
+        this.togglePause();
+        return;
+      }
+      if (this.paused) return;
+
+      if (code === 'ArrowLeft' || code === 'KeyA') {
+        this.setAimX(this.aimX - 24);
+      } else if (code === 'ArrowRight' || code === 'KeyD') {
+        this.setAimX(this.aimX + 24);
+      } else if (isDropKey) {
+        this.dropPlanet(this.aimX);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       canvas.removeEventListener('pointerdown', onPointerDown);
@@ -286,6 +302,7 @@ export default class GameScene extends Phaser.Scene {
       canvas.removeEventListener('pointercancel', onPointerCancel);
       canvas.removeEventListener('lostpointercapture', onLostCapture);
       window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('keydown', onKeyDown);
     });
   }
 
