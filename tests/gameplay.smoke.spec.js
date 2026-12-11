@@ -57,9 +57,13 @@ test('new run is empty, mouse tap and drag drop real falling planets', async ({ 
   expect(afterDrag.lastPlanetX).toBeGreaterThan(480);
 
   // Keyboard controls must also spawn a planet.
-  await page.waitForTimeout(500);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().dropping)).toBe(false);
+  const beforeKeys = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Space');
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().keyDownCount)).toBeGreaterThan(beforeKeys.keyDownCount);
+  const afterKeys = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  console.log('Keyboard diagnostic:', afterKeys);
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(3);
 
   expect(pageErrors).toEqual([]);
