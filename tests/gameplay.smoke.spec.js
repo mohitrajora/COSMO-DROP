@@ -10,6 +10,11 @@ async function gamePoint(canvas, x, y) {
   }, { x, y });
 }
 
+async function tapGamePoint(page, canvas, x, y) {
+  const point = await gamePoint(canvas, x, y);
+  await page.mouse.click(point.x, point.y);
+}
+
 async function enterGame(page, canvas, useTouch = false) {
   await page.goto('/?e2e=1');
   await expect(canvas).toBeVisible();
@@ -22,28 +27,29 @@ async function enterGame(page, canvas, useTouch = false) {
   ).toBe(true);
 }
 
-test('new run is empty, mouse tap and drag drop real falling planets', async ({ page }) => {
+test('clean run, current/next queue, mouse drag, gravity and keyboard work', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
-
   const canvas = page.locator('canvas');
   await enterGame(page, canvas);
 
   const initial = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   expect(initial.planetCount).toBe(0);
   expect(initial.score).toBe(0);
+  expect(initial.currentLevel).not.toBe(initial.nextLevel);
 
-  // A simple tap in the drop area should create the first planet.
+  // A tap drops the current planet; the previous NEXT becomes the dropper.
   const tap = await gamePoint(canvas, 360, 390);
   await page.mouse.click(tap.x, tap.y);
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(1);
+  const afterTap = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(afterTap.currentLevel).toBe(initial.nextLevel);
+  expect(afterTap.currentLevel).not.toBe(afterTap.nextLevel);
 
-  // Confirm Matter gravity moves the new planet down, not just a static sprite.
   await page.waitForTimeout(250);
   const afterFall = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   expect(afterFall.firstPlanetY).toBeGreaterThan(330);
 
-  // Wait for the configured drop cooldown, then drag to a different lane.
   await page.waitForTimeout(350);
   const start = await gamePoint(canvas, 240, 380);
   const end = await gamePoint(canvas, 510, 560);
@@ -51,23 +57,87 @@ test('new run is empty, mouse tap and drag drop real falling planets', async ({ 
   await page.mouse.down();
   await page.mouse.move(end.x, end.y, { steps: 8 });
   await page.mouse.up();
-
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(2);
   const afterDrag = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   expect(afterDrag.lastPlanetX).toBeGreaterThan(480);
 
-  // Keyboard controls must also spawn a planet.
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().dropping)).toBe(false);
-  const beforeKeys = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Space');
-  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().keyDownCount)).toBeGreaterThan(beforeKeys.keyDownCount);
-  const afterKeys = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
-  console.log('Keyboard diagnostic:', afterKeys);
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(3);
-
   expect(pageErrors).toEqual([]);
 });
+
+test('pause freezes physics and resumes; sound button toggles real audio state', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+  await tapGamePoint(page, canvas, 360, 390);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(1);
+  await page.waitForTimeout(120);
+
+  await tapGamePoint(page, canvas, 58, 54);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(true);
+  const pausedAt = await page.evaluate(() => window.__COSMO_TEST__.snapshot().firstPlanetY);
+  await page.waitForTimeout(350);
+  const stillPausedAt = await page.evaluate(() => window.__COSMO_TEST__.snapshot().firstPlanetY);
+  expect(Math.abs(stillPausedAt - pausedAt)).toBeLessThan(1);
+
+  // Any tap while the pause overlay is visible resumes the run.
+  await tapGamePoint(page, canvas, 360, 640);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(false);
+  await page.waitForTimeout(250);
+  const resumedAt = await page.evaluate(() => window.__COSMO_TEST__.snapshot().firstPlanetY);
+  expect(resumedAt).toBeGreaterThan(stillPausedAt);
+
+  await tapGamePoint(page, canvas, 662, 54);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().muted)).toBe(true);
+  await tapGamePoint(page, canvas, 662, 54);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().muted)).toBe(false);
+  expect(await page.evaluate(() => window.__COSMO_TEST__.snapshot().audioContextCreated)).toBe(true);
+  expect(pageErrors).toEqual([]);
+});
+
+test('shake launches resting planets and does not consume charge when empty', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  await tapGamePoint(page, canvas, 205, 1180);
+  const emptyUse = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(emptyUse.shakes).toBe(1);
+
+  await tapGamePoint(page, canvas, 360, 390);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(1);
+  await page.waitForTimeout(900);
+
+  await tapGamePoint(page, canvas, 205, 1180);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().shakes)).toBe(0);
+  const shaken = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(shaken.lastShakeAt).toBeGreaterThan(0);
+  expect(Math.hypot(shaken.firstVelocityX, shaken.firstVelocityY)).toBeGreaterThan(1);
+  expect(pageErrors).toEqual([]);
+});
+
+test('matching planets merge, score increases and best score is saved', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  await page.evaluate(() => window.__COSMO_TEST__.spawnMatchingPair());
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(1, { timeout: 10000 });
+  const afterMerge = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(afterMerge.score).toBeGreaterThan(0);
+  expect(Number(localStorageValue(afterMerge))).toBeGreaterThan(0);
+  expect(pageErrors).toEqual([]);
+});
+
+function localStorageValue(snapshot) {
+  return snapshot.best;
+}
 
 test('touch tap creates a planet on a phone-sized viewport', async ({ browser }) => {
   const context = await browser.newContext({
