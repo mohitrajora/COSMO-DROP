@@ -361,7 +361,9 @@ export default class GameScene extends Phaser.Scene {
 
     // Fast clicks are buffered instead of being discarded or spawning
     // overlapping planets in the same physics step.
-    if (this.dropping || this.time.now < this.dropCooldownUntil) {
+    // The scene update loop owns cooldown timing. Keep this single flag as
+    // the source of truth so mouse and keyboard cannot disagree on readiness.
+    if (this.dropping) {
       if (this.pendingDrops.length >= MAX_QUEUED_DROPS) return false;
       this.pendingDrops.push(safeX);
       return true;
