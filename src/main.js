@@ -46,7 +46,9 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
   window.__COSMO_TEST__ = {
     snapshot() {
       const scene = game.scene.getScene('GameScene');
-      const planets = scene?.planets ? [...scene.planets.values()] : [];
+      const planets = scene?.planets
+        ? [...scene.planets.values()].filter((planet) => planet?.active && planet?.body?.position)
+        : [];
       return {
         ready: scene?.isReady === true,
         planetCount: planets.length,
@@ -120,6 +122,9 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
     },
     spawnOverflowPlanet() {
       const scene = game.scene.getScene('GameScene');
+      scene.testDangerClockOverride = true;
+      scene.testDangerSpawnClock = scene.gameplayClock;
+      scene.testDangerElapsedMs = 0;
       const planet = scene.spawnPlanet(360, GAME.danger.lineY + 5, 0, false);
       planet.setStatic(true);
       return { id: planet.body.id, y: planet.y, spawnedAt: planet.spawnedAt };
@@ -127,7 +132,8 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
     advanceDangerClock(milliseconds) {
       const scene = game.scene.getScene('GameScene');
       if (!scene.paused && !scene.gameOver) {
-        scene.gameplayClock += Math.max(0, milliseconds);
+        scene.testDangerElapsedMs += Math.max(0, milliseconds);
+        scene.gameplayClock = scene.testDangerSpawnClock + scene.testDangerElapsedMs;
       }
       scene.updateDangerState();
       return {
