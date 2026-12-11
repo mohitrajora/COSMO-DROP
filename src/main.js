@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME } from './config.js';
+import { GAME, PLANET_TIERS } from './config.js';
 import BootScene from './scenes/BootScene.js';
 import MenuScene from './scenes/MenuScene.js';
 import GameScene from './scenes/GameScene.js';
@@ -49,6 +49,13 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         ready: scene?.isReady === true,
         planetCount: planets.length,
         planetXs: planets.map((planet) => planet.x),
+        planetLevels: planets.map((planet) => planet.level),
+        tierCount: PLANET_TIERS.length,
+        textureCount: PLANET_TIERS.filter((tier, index) => game.textures.exists('cosmo-' + index)).length,
+        tiers: PLANET_TIERS.map(({ name, r, points }) => ({ name, radius: r, points })),
+        pendingMerges: scene?.mergeSystem?.pendingCount ?? 0,
+        mergeCount: scene?.mergeCount ?? 0,
+        supernovaCount: scene?.supernovaCount ?? 0,
         pendingDrops: scene?.pendingDrops?.length ?? 0,
         updateTicks: scene?.updateTicks ?? 0,
         keyDownCount: scene?.keyDownCount ?? 0,
@@ -77,6 +84,24 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
       const scene = game.scene.getScene('GameScene');
       scene.spawnPlanet(315, 900, 0, false);
       scene.spawnPlanet(340, 900, 0, false);
+    },
+    spawnParallelPairs() {
+      const scene = game.scene.getScene('GameScene');
+      scene.spawnPlanet(220, 900, 0, false);
+      scene.spawnPlanet(244, 900, 0, false);
+      scene.spawnPlanet(470, 900, 0, false);
+      scene.spawnPlanet(494, 900, 0, false);
+    },
+    spawnChainReaction() {
+      const scene = game.scene.getScene('GameScene');
+      scene.spawnPlanet(300, 900, 0, false);
+      scene.spawnPlanet(324, 900, 0, false);
+      scene.spawnPlanet(350, 900, 1, false);
+    },
+    spawnSupernovaPair() {
+      const scene = game.scene.getScene('GameScene');
+      scene.spawnPlanet(250, 900, PLANET_TIERS.length - 1, false);
+      scene.spawnPlanet(475, 900, PLANET_TIERS.length - 1, false);
     },
     burstDrops(xs, currentLevel = 10, nextLevel = 9) {
       const scene = game.scene.getScene('GameScene');
