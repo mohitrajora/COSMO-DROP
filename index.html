@@ -2,20 +2,33 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#080b20" />
     <meta name="description" content="COSMO DROP — a cosmic drop-and-merge puzzle." />
     <title>COSMO DROP</title>
     <style>
       * { box-sizing: border-box; }
       html, body {
-        width: 100%; height: 100%; margin: 0; overflow: hidden;
-        background: radial-gradient(ellipse at 50% 38%, #202451 0%, #111632 42%, #080b20 100%);
-        touch-action: none; overscroll-behavior: none;
+        width: 100%; height: 100%; min-height: 100%;
+        margin: 0; overflow: hidden;
+        background: #080b20;
+        overscroll-behavior: none;
       }
-      body { display: grid; place-items: center; }
-      #game { width: 100%; height: 100%; display: grid; place-items: center; }
-      canvas { display: block; touch-action: none; }
+      body { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+      #game {
+        position: fixed; inset: 0;
+        width: 100vw; height: 100vh; height: 100dvh;
+        display: flex; align-items: center; justify-content: center;
+        overflow: hidden;
+      }
+      #game canvas {
+        display: block;
+        margin: auto;
+        max-width: 100vw;
+        max-height: 100vh;
+        max-height: 100dvh;
+        touch-action: manipulation;
+      }
     </style>
   </head>
   <body>
