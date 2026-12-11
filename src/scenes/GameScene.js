@@ -58,6 +58,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   create() {
+    this.isReady = false;
     // Refresh storage at scene start so choices made on the menu are carried
     // into this run even though Phaser constructs scenes up front.
     this.saveData = loadSave();
@@ -84,6 +85,10 @@ export default class GameScene extends Phaser.Scene {
     this.longestOverflowMs = 0;
     this.gameOverOverlay = null;
     this.pauseOverlay = null;
+    this.testDangerClockOverride = false;
+    this.testDangerSpawnClock = 0;
+    this.testDangerElapsedMs = 0;
+    this.audioContext = null;
     this.shakes = 1;
     this.vacuums = 1;
     this.mergeCount = 0;
@@ -94,6 +99,7 @@ export default class GameScene extends Phaser.Scene {
     this.nextLevel = this.randomNextLevel(this.currentLevel);
     this.highestTierReached = 0;
     this.scoreTween = null;
+    this.matter.world.resume();
 
     this.cameras.main.setBackgroundColor('#101033');
     this.drawBackground();
@@ -740,7 +746,9 @@ export default class GameScene extends Phaser.Scene {
     this.updateTicks += 1;
     if (this.gameOver || this.paused) return;
 
-    this.gameplayClock += Math.max(0, Math.min(100, this.game.loop.delta || 16));
+    if (!this.testDangerClockOverride) {
+      this.gameplayClock += Math.max(0, Math.min(100, this.game.loop.delta || 16));
+    }
     this.updateDangerState();
 
     if (this.gameOver) return;
