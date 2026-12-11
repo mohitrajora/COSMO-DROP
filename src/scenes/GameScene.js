@@ -5,6 +5,9 @@ const W = 720;
 const H = 1280;
 const BOX = { left: 120, right: 600, top: 465, bottom: 1020 };
 const DANGER_Y = 440;
+const DROP_INTERVAL_MS = 420;
+const MAX_QUEUED_DROPS = 2;
+const MAX_PLANETS = 80;
 const LEVELS = [
   { r: 18, color: '#ffe36a', points: 2 },
   { r: 25, color: '#b69a75', points: 4 },
@@ -38,6 +41,8 @@ export default class GameScene extends Phaser.Scene {
     this.nextLevel = this.randomNextLevel(this.currentLevel);
     this.dropping = false;
     this.dropCooldownUntil = 0;
+    this.pendingDrops = [];
+    this.updateTicks = 0;
     this.paused = false;
     this.shakes = 1;
     this.vacuums = 1;
@@ -258,7 +263,7 @@ export default class GameScene extends Phaser.Scene {
       if (this.activePointerId !== null) return;
       const point = toGamePoint(event);
       if (handleUiTap(event, point)) return;
-      if (this.paused || this.dropping) return;
+      if (this.paused) return;
       if (point.y < 250 || point.y > BOX.bottom + 40) return;
 
       event.preventDefault();
@@ -348,17 +353,31 @@ export default class GameScene extends Phaser.Scene {
   }
 
   dropPlanet(x) {
-    if (this.paused || this.time.now < this.dropCooldownUntil) return false;
+    if (this.paused) return false;
 
-    const levelToDrop = this.currentLevel;
     const minX = BOX.left + 35;
     const maxX = BOX.right - 35;
     const safeX = Phaser.Math.Clamp(x, minX, maxX);
+
+    // Fast clicks are buffered instead of being discarded or spawning
+    // overlapping planets in the same physics step.
+    if (this.dropping || this.time.now < this.dropCooldownUntil) {
+      if (this.pendingDrops.length >= MAX_QUEUED_DROPS) return false;
+      this.pendingDrops.push(safeX);
+      return true;
+    }
+
+    if (this.planets.size >= MAX_PLANETS) {
+      this.showFloatingText(W / 2, 820, 'CLEAR SOME PLANETS FIRST', '#ffcf70');
+      return false;
+    }
+
+    const levelToDrop = this.currentLevel;
     this.spawnPlanet(safeX, 330, levelToDrop, false);
     this.playTone(430, 0.09, 'triangle', 0.055);
 
     this.dropping = true;
-    this.dropCooldownUntil = this.time.now + 480;
+    this.dropCooldownUntil = this.time.now + DROP_INTERVAL_MS;
 
     // Advance the queue: today's NEXT becomes the new current dropper.
     this.currentLevel = this.nextLevel;
@@ -531,9 +550,17 @@ export default class GameScene extends Phaser.Scene {
   }
 
   update() {
-    // Time-based cooldown cannot remain latched if a delayed timer is lost.
+    this.updateTicks += 1;
+
+    // Recover the drop lock from the scene clock and drain one buffered click
+    // at a time. This keeps rapid taps responsive without flooding Matter.
     if (this.dropping && this.time.now >= this.dropCooldownUntil) {
       this.dropping = false;
+    }
+
+    if (!this.paused && !this.dropping && this.pendingDrops.length > 0) {
+      const nextX = this.pendingDrops.shift();
+      this.dropPlanet(nextX);
     }
   }
 }
