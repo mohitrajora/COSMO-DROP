@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME } from './config.js';
 import BootScene from './scenes/BootScene.js';
 import MenuScene from './scenes/MenuScene.js';
+import GameScene from './scenes/GameScene.js';
 
 const gameConfig = {
   type: Phaser.AUTO,
@@ -17,8 +18,6 @@ const gameConfig = {
     expandParent: false,
   },
   render: GAME.render,
-  // Matter is enabled from the first milestone so the project foundation is ready.
-  // The actual physics world and bodies are introduced in Milestone 2.
   physics: {
     default: 'matter',
     matter: {
@@ -29,18 +28,12 @@ const gameConfig = {
       debug: false,
     },
   },
-  scene: [BootScene, MenuScene],
+  scene: [BootScene, MenuScene, GameScene],
 };
 
 const game = new Phaser.Game(gameConfig);
 
-// Prevent browser gestures and context menus from interfering with game controls.
 window.addEventListener('contextmenu', (event) => event.preventDefault());
 window.addEventListener('wheel', (event) => event.preventDefault(), { passive: false });
-window.addEventListener('keydown', (event) => {
-  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(event.key)) {
-    event.preventDefault();
-  }
-}, { passive: false });
 
 export default game;
