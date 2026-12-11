@@ -214,38 +214,50 @@ export default class GameScene extends Phaser.Scene {
   }
 
   bindControls() {
-    // Poll continuously so touch and mouse drags are handled consistently.
-    this.input.setPollAlways();
+    // Use Phaser's world-space pointer coordinates. The canvas is FIT-scaled
+    // and centered with CSS, so avoid manual DOM/canvas coordinate arithmetic.
     this.isAiming = false;
+    this.input.setPollAlways();
+
+    const readPoint = (pointer) => ({
+      x: pointer.worldX,
+      y: pointer.worldY,
+    });
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer) => {
-      if (this.paused) return;
-      const point = pointer.positionToCamera(this.cameras.main);
-      if (point.y < 250 || point.y > BOX.bottom) return;
+      if (this.paused || this.dropping) return;
+      const point = readPoint(pointer);
+      // Accept a press anywhere above the chamber floor; this also supports
+      // a simple tap-to-drop when the player doesn't drag.
+      if (point.y < 250 || point.y > BOX.bottom + 40) return;
       this.isAiming = true;
       this.setAimX(point.x);
     });
 
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer) => {
       if (!this.isAiming || this.paused) return;
-      const point = pointer.positionToCamera(this.cameras.main);
-      this.setAimX(point.x);
+      this.setAimX(readPoint(pointer).x);
     });
 
-    const finishAim = (pointer) => {
+    const release = (pointer) => {
       if (!this.isAiming) return;
       this.isAiming = false;
-      if (this.paused) return;
-      const point = pointer.positionToCamera(this.cameras.main);
+      if (this.paused || this.dropping) return;
+      const point = readPoint(pointer);
       this.setAimX(point.x);
       this.dropPlanet(this.aimX);
     };
 
-    this.input.on(Phaser.Input.Events.POINTER_UP, finishAim);
-    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, finishAim);
+    this.input.on(Phaser.Input.Events.POINTER_UP, release);
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, release);
+    this.input.on(Phaser.Input.Events.GAME_OUT, () => {
+      // Do not leave the input state latched if the pointer exits the canvas.
+      this.isAiming = false;
+    });
 
     this.input.keyboard?.on('keydown-LEFT', () => this.setAimX(this.aimX - 24));
     this.input.keyboard?.on('keydown-RIGHT', () => this.setAimX(this.aimX + 24));
+    this.input.keyboard?.on('keydown-SPACE', () => this.dropPlanet(this.aimX));
   }
 
   setAimFromPointer(pointer) {
