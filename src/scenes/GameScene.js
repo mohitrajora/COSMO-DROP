@@ -275,14 +275,9 @@ export default class GameScene extends Phaser.Scene {
 
     const handleUiTap = (event, point) => {
       if (this.gameOver) {
-        event.preventDefault();
+        // Do not consume the browser pointer event here. The Phaser modal
+        // container owns the Game Over button hit testing and scene actions.
         this.lastGameOverTap = { x: point.x, y: point.y };
-        // Keep the controls responsive through the same canvas input path as
-        // the rest of the game; Phaser button events are a second input route.
-        if (point.y >= 700 && point.y <= 900) {
-          if (point.x < 360) this.restartGame();
-          else this.returnToMenu();
-        }
         return true;
       }
 
@@ -914,6 +909,18 @@ export default class GameScene extends Phaser.Scene {
 
     overlay.add([shade, panel, topGlow, title, subtitle, scoreLabel, scoreValue, bestValue,
       restartButton, restartText, menuButton, menuText, hint]);
+    overlay.setSize(540, 520);
+    overlay.setInteractive(
+      new Phaser.Geom.Rectangle(-270, -260, 540, 520),
+      Phaser.Geom.Rectangle.Contains,
+    );
+    overlay.on('pointerdown', (pointer) => {
+      // Pointer coordinates are game-space coordinates. Only activate the
+      // two button row; taps elsewhere simply leave the result screen open.
+      if (pointer.y < 770 || pointer.y > 850) return;
+      if (pointer.x < 360) this.restartGame();
+      else this.returnToMenu();
+    });
     this.gameOverOverlay = overlay;
     this.gameOverPlanetId = planet?.body?.id ?? null;
   }
