@@ -23,6 +23,7 @@ export default class GameScene extends Phaser.Scene {
   constructor() {
     super('GameScene');
     this.planets = new Map();
+    this.isReady = false;
     this.score = 0;
     this.best = 0;
     try {
@@ -54,8 +55,7 @@ export default class GameScene extends Phaser.Scene {
     this.matter.world.on('collisionstart', (event) => {
       event.pairs.forEach(({ bodyA, bodyB }) => this.mergeCollision(bodyA, bodyB));
     });
-    this.input.keyboard?.on('keydown-ESC', () => this.togglePause());
-    this.input.keyboard?.on('keydown-SPACE', () => this.dropPlanet(this.aimX));
+    this.isReady = true;
   }
 
   drawBackground() {
