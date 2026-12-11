@@ -438,6 +438,8 @@ export default class GameScene extends Phaser.Scene {
     } else if (this.combo === 1) {
       this.comboText.setText('COMBO  ×1');
       this.comboText.setVisible(true);
+    } else {
+      this.comboText.setVisible(false);
     }
   }
 
