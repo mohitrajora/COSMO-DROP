@@ -159,9 +159,9 @@ test('rapid real mouse clicks and queued bursts do not stall the frame loop', as
 
   // Restart cleanly and stress the queue with three calls in one JS turn.
   await enterGame(page, canvas);
-  await page.evaluate(() => window.__COSMO_TEST__.burstDrops([200, 360, 520], 10, 9));
-  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(1);
-  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().pendingDrops)).toBe(2);
+  const burst = await page.evaluate(() => window.__COSMO_TEST__.burstDrops([200, 360, 520], 10, 9));
+  expect(burst.planetCount).toBe(1);
+  expect(burst.pendingDrops).toBe(2);
 
   const ticksBeforeDrain = await page.evaluate(() => window.__COSMO_TEST__.snapshot().updateTicks);
   await expect.poll(
