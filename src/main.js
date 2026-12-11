@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME, PLANET_TIERS } from './config.js';
 import { loadSave, saveAudioSettings } from './systems/Storage.js';
+import ScoreSystem from './systems/ScoreSystem.js';
 import BootScene from './scenes/BootScene.js';
 import MenuScene from './scenes/MenuScene.js';
 import GameScene from './scenes/GameScene.js';
@@ -88,13 +89,12 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         firstVelocityY: planets[0]?.body?.velocity?.y ?? 0,
       };
     },
-    awardMergeSequence(tierIndex, timestamps) {
-      const scene = game.scene.getScene('GameScene');
-      return timestamps.map((timestamp) => scene.scoreSystem.awardMerge(tierIndex, timestamp));
-    },
-    resetComboAt(timestamp) {
-      const scene = game.scene.getScene('GameScene');
-      return scene.scoreSystem.update(timestamp);
+    simulateScoreSequence(tierIndex, timestamps, resetAt) {
+      const scorer = new ScoreSystem();
+      const awards = timestamps.map((timestamp) => scorer.awardMerge(tierIndex, timestamp));
+      const reset = scorer.update(resetAt);
+      const afterReset = scorer.awardMerge(tierIndex, resetAt + 1);
+      return { awards, reset, afterReset };
     },
     setMusicEnabled(enabled) {
       return saveAudioSettings({ musicEnabled: Boolean(enabled) });
