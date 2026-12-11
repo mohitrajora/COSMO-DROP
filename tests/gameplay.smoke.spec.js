@@ -435,6 +435,10 @@ test('Game Over Play Again restarts a clean run and preserves the saved best sco
   expect(restarted.shakes).toBe(1);
   expect(restarted.vacuums).toBe(1);
   expect(restarted.activeSceneKeys).toContain('GameScene');
+
+  // The new Matter world and pointer controls must be live after restarting.
+  await tapGamePoint(page, canvas, 360, 390);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(1);
   expect(pageErrors).toEqual([]);
 });
 
