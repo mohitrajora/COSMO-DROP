@@ -1,14 +1,22 @@
 import Phaser from 'phaser';
-import { GAME, COLORS } from '../config.js';
+import { GAME } from '../config.js';
 
+const W = 720;
+const H = 1280;
+const BOX = { left: 120, right: 600, top: 465, bottom: 1020 };
+const DANGER_Y = 440;
 const LEVELS = [
-  { radius: 25, color: 0x7b8cff, points: 2 },
-  { radius: 34, color: 0x62c7ff, points: 4 },
-  { radius: 45, color: 0x68dfc0, points: 8 },
-  { radius: 58, color: 0xf5d16f, points: 16 },
-  { radius: 72, color: 0xffa66b, points: 32 },
-  { radius: 88, color: 0xf17dbb, points: 64 },
-  { radius: 105, color: 0xb18cff, points: 128 },
+  { r: 18, color: '#ffe36a', points: 2 },
+  { r: 25, color: '#b69a75', points: 4 },
+  { r: 31, color: '#d9dce8', points: 8 },
+  { r: 39, color: '#f36d45', points: 16 },
+  { r: 48, color: '#45a9f5', points: 32 },
+  { r: 59, color: '#345de0', points: 64 },
+  { r: 70, color: '#f0c76d', points: 128, ring: true },
+  { r: 47, color: '#d99b70', points: 256 },
+  { r: 52, color: '#ffb52e', points: 512 },
+  { r: 58, color: '#72dff5', points: 1024 },
+  { r: 66, color: '#171923', points: 2048 },
 ];
 
 export default class GameScene extends Phaser.Scene {
@@ -16,118 +24,329 @@ export default class GameScene extends Phaser.Scene {
     super('GameScene');
     this.planets = new Map();
     this.score = 0;
-    this.nextLevel = 0;
-    this.dropLocked = false;
+    this.best = Number(localStorage.getItem('cosmo-best') || 0);
+    this.nextLevel = 3;
+    this.dropping = false;
+    this.paused = false;
+    this.shakes = 1;
+    this.vacuums = 1;
+    this.combo = 0;
+    this.lastMergeAt = 0;
+    this.muted = false;
   }
 
   create() {
-    const { width, height } = GAME;
-    this.matter.world.setBounds(58, 170, width - 116, height - 270, 48, true, true, true, false);
-    this.add.rectangle(width / 2, height / 2, width, height, 0x0b1029).setDepth(-10);
-    const stars = this.add.graphics().setDepth(-9);
-    stars.fillStyle(0xffffff, 0.45);
-    for (let i = 0; i < 100; i += 1) {
-      stars.fillCircle(Phaser.Math.Between(10, width - 10), Phaser.Math.Between(100, height - 120), Math.random() * 1.7 + 0.5);
-    }
-
-    this.add.text(width / 2, 62, 'COSMO DROP', {
-      fontFamily: 'Trebuchet MS, sans-serif', fontSize: '42px', fontStyle: 'bold',
-      color: '#f7f8ff', stroke: '#29366f', strokeThickness: 5,
-    }).setOrigin(0.5);
-    this.scoreText = this.add.text(82, 115, 'SCORE  0', {
-      fontSize: '25px', fontStyle: 'bold', color: '#ffd978',
-    });
-    this.add.text(width - 82, 115, 'MERGE MATCHING PLANETS', {
-      fontSize: '16px', fontStyle: 'bold', color: '#aeb7dc',
-    }).setOrigin(1, 0);
-
-    this.createPlanetTextures();
-    this.add.rectangle(width / 2, 1095, width - 116, 8, 0x6979d8, 0.85).setDepth(3);
-    this.add.text(width / 2, 1160, 'TAP ANYWHERE IN THE BOX TO DROP', {
-      fontSize: '18px', fontStyle: 'bold', color: '#aeb7dc', letterSpacing: 2,
-    }).setOrigin(0.5);
-
-    this.preview = this.add.image(width / 2, 215, this.textureKey(this.nextLevel)).setAlpha(0.9);
-    this.preview.setDepth(5);
-    this.add.text(width / 2, 270, 'NEXT', { fontSize: '16px', color: '#8feaff', fontStyle: 'bold' }).setOrigin(0.5);
-
-    this.input.on('pointerdown', (pointer) => {
-      if (pointer.y < 300 || pointer.y > 1090 || this.dropLocked) return;
-      this.dropPlanet(Phaser.Math.Clamp(pointer.x, 100, width - 100));
-    });
-    this.input.keyboard?.on('keydown-ESC', () => this.scene.start('MenuScene'));
-    this.input.keyboard?.on('keydown-SPACE', () => {
-      if (!this.dropLocked) this.dropPlanet(width / 2);
-    });
-
+    this.cameras.main.setBackgroundColor('#101033');
+    this.drawBackground();
+    this.createTextures();
+    this.createHeader();
+    this.createChamber();
+    this.createEvolution();
+    this.createPowerButtons();
+    this.createPreview();
+    this.createInitialStack();
+    this.bindControls();
     this.matter.world.on('collisionstart', (event) => {
-      event.pairs.forEach(({ bodyA, bodyB }) => this.handleCollision(bodyA, bodyB));
+      event.pairs.forEach(({ bodyA, bodyB }) => this.mergeCollision(bodyA, bodyB));
     });
-    this.add.text(62, 1225, 'ESC  •  MENU', { fontSize: '16px', color: '#65719f' });
-    this.add.text(width - 62, 1225, 'COSMO DROP', { fontSize: '16px', color: '#65719f' }).setOrigin(1, 0);
+    this.input.keyboard?.on('keydown-ESC', () => this.togglePause());
+    this.input.keyboard?.on('keydown-SPACE', () => this.dropPlanet(this.aimX));
   }
 
-  createPlanetTextures() {
+  drawBackground() {
+    const g = this.add.graphics();
+    g.fillGradientStyle(0x0b102d, 0x0b102d, 0x25124d, 0x25124d, 1);
+    g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 115; i += 1) {
+      const x = Phaser.Math.Between(8, W - 8);
+      const y = Phaser.Math.Between(10, H - 10);
+      this.add.circle(x, y, Phaser.Math.FloatBetween(0.7, 1.8), 0xffffff, Phaser.Math.FloatBetween(0.18, 0.5));
+    }
+    const haze = this.add.graphics();
+    haze.fillStyle(0x49328b, 0.12);
+    haze.fillEllipse(360, 940, 900, 620);
+  }
+
+  createTextures() {
     LEVELS.forEach((level, index) => {
-      const size = level.radius * 2 + 8;
-      const g = this.make.graphics({ x: 0, y: 0, add: false });
-      g.fillStyle(level.color, 1);
-      g.fillCircle(size / 2, size / 2, level.radius);
-      g.lineStyle(3, 0xffffff, 0.35);
-      g.strokeCircle(size / 2, size / 2, level.radius - 1);
-      g.fillStyle(0xffffff, 0.22);
-      g.fillEllipse(size * 0.38, size * 0.32, level.radius * 0.85, level.radius * 0.42);
-      g.generateTexture(this.textureKey(index), size, size);
-      g.destroy();
+      const size = 2 * level.r + 30;
+      const texture = this.textures.createCanvas('cosmo-' + index, size, size);
+      const ctx = texture.getContext();
+      const cx = size / 2;
+      const cy = size / 2;
+      const r = level.r;
+      if (level.ring) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-0.2);
+        ctx.strokeStyle = '#f5d37a';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.ellipse(0, 8, r * 1.55, r * 0.34, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      const glow = ctx.createRadialGradient(cx, cy, r * 0.35, cx, cy, r * 1.5);
+      glow.addColorStop(0, level.color + '00');
+      glow.addColorStop(0.7, level.color + '24');
+      glow.addColorStop(1, level.color + '00');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      const sphere = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.45, r * 0.05, cx, cy, r);
+      sphere.addColorStop(0, '#ffffff');
+      sphere.addColorStop(0.18, level.color);
+      sphere.addColorStop(1, level.color);
+      ctx.fillStyle = sphere;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.24;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(cx - r * 0.32, cy - r * 0.43, r * 0.34, r * 0.2, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      const eyeY = cy + r * 0.02;
+      const eyeR = Math.max(2, r * 0.105);
+      ctx.fillStyle = '#11152c';
+      ctx.beginPath();
+      ctx.arc(cx - r * 0.3, eyeY, eyeR, 0, Math.PI * 2);
+      ctx.arc(cx + r * 0.3, eyeY, eyeR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#11152c';
+      ctx.lineWidth = Math.max(1.5, r * 0.035);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(cx, cy + r * 0.16, r * 0.28, 0.18, Math.PI - 0.18);
+      ctx.stroke();
+      if (level.ring) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-0.2);
+        ctx.strokeStyle = '#f5d37a';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.ellipse(0, 8, r * 1.55, r * 0.34, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      texture.refresh();
     });
   }
 
-  textureKey(level) { return `planet-${level}`; }
+  createHeader() {
+    this.makeRoundButton(58, 54, 'Ⅱ', () => this.togglePause(), 27);
+    this.add.text(360, 52, 'COSMO DROP', {
+      fontFamily: 'Trebuchet MS, sans-serif', fontSize: '42px', fontStyle: 'bold',
+      color: '#f7f8ff', letterSpacing: 4, shadow: { color: '#8794ff', blur: 18, fill: true },
+    }).setOrigin(0.5);
+    this.makeRoundButton(662, 54, '◖))', () => {
+      this.muted = !this.muted;
+      this.sound.mute = this.muted;
+    }, 24);
+    this.add.text(56, 130, 'BEST', { fontSize: '20px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4 });
+    this.bestText = this.add.text(56, 164, this.best.toLocaleString(), { fontSize: '34px', fontStyle: 'bold', color: '#ffd84d' });
+    this.add.text(360, 115, 'SCORE', { fontSize: '20px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4 }).setOrigin(0.5);
+    this.scoreText = this.add.text(360, 145, '0', { fontSize: '72px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5, 0);
+    this.add.text(560, 130, 'NEXT', { fontSize: '20px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4 }).setOrigin(0.5);
+    this.nextIcon = this.add.image(560, 220, 'cosmo-' + this.nextLevel).setScale(0.82);
+  }
+
+  createChamber() {
+    this.matter.world.setBounds(BOX.left, BOX.top, BOX.right - BOX.left, BOX.bottom - BOX.top, 22, false, true, true, false);
+    this.add.rectangle(360, 735, 528, 555, 0x26275e, 0.36).setDepth(-2);
+    this.add.rectangle(108, 735, 24, 555, 0x5965a6, 0.72).setDepth(7);
+    this.add.rectangle(612, 735, 24, 555, 0x5965a6, 0.72).setDepth(7);
+    this.add.rectangle(360, 1020, 528, 24, 0x5965a6, 0.72).setDepth(7);
+    this.add.rectangle(360, DANGER_Y, 480, 2, 0x4f5ca8, 0.8).setDepth(2);
+    const danger = this.add.graphics().setDepth(8);
+    danger.lineStyle(2, 0xff536e, 1);
+    for (let x = BOX.left; x < BOX.right; x += 12) danger.lineBetween(x, 440, x + 6, 440);
+    this.add.text(598, 414, 'DANGER LINE', { fontSize: '15px', fontStyle: 'bold', color: '#ff6c83', letterSpacing: 3 }).setOrigin(1, 0);
+    this.aimGuide = this.add.graphics().setDepth(6);
+  }
+
+  createEvolution() {
+    this.add.text(360, 1050, 'EVOLUTION', { fontSize: '16px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4 }).setOrigin(0.5);
+    this.evolutionIcons = [];
+    const startX = 72;
+    const gap = 57;
+    LEVELS.forEach((level, i) => {
+      const icon = this.add.image(startX + i * gap, 1100, 'cosmo-' + i);
+      icon.setDisplaySize(34, 34);
+      this.evolutionIcons.push(icon);
+      if (i < LEVELS.length - 1) this.add.text(startX + i * gap + 28, 1100, '›', { fontSize: '28px', color: '#8794d6' }).setOrigin(0.5);
+    });
+  }
+
+  createPowerButtons() {
+    this.makePill(205, 1180, 'SHAKE', this.shakes, () => this.useShake());
+    this.makePill(515, 1180, 'VACUUM', this.vacuums, () => this.useVacuum());
+    this.add.text(360, 1250, 'DRAG TO AIM  ·  RELEASE TO DROP', {
+      fontSize: '16px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 2,
+    }).setOrigin(0.5);
+  }
+
+  createPreview() {
+    this.aimX = 360;
+    this.preview = this.add.image(this.aimX, 300, 'cosmo-' + this.nextLevel).setDepth(10);
+    this.preview.setAlpha(0.95);
+    this.updateAimGuide();
+  }
+
+  createInitialStack() {
+    const seeds = [
+      [190, 950, 5], [265, 970, 4], [335, 975, 2], [405, 975, 2],
+      [500, 940, 6], [225, 865, 3], [300, 875, 4], [470, 850, 6],
+      [535, 975, 1], [570, 985, 0], [390, 910, 1],
+    ];
+    seeds.forEach(([x, y, level]) => this.spawnPlanet(x, y, level, true));
+  }
+
+  bindControls() {
+    this.input.on('pointermove', (pointer) => {
+      if (pointer.y < 420 && pointer.y > 250) {
+        this.aimX = Phaser.Math.Clamp(pointer.x, BOX.left + 35, BOX.right - 35);
+        this.preview.x = this.aimX;
+        this.updateAimGuide();
+      }
+    });
+    this.input.on('pointerup', (pointer) => {
+      if (pointer.y >= 250 && pointer.y < 430 && !this.paused) this.dropPlanet(this.aimX);
+    });
+    this.input.on('pointerdown', (pointer) => {
+      if (pointer.y >= 250 && pointer.y < 430 && !this.paused) {
+        this.aimX = Phaser.Math.Clamp(pointer.x, BOX.left + 35, BOX.right - 35);
+        this.preview.x = this.aimX;
+        this.updateAimGuide();
+      }
+    });
+  }
+
+  updateAimGuide() {
+    if (!this.aimGuide) return;
+    this.aimGuide.clear();
+    this.aimGuide.lineStyle(2, 0xaab3ef, 0.48);
+    for (let y = 305; y < 930; y += 12) this.aimGuide.lineBetween(this.aimX, y, this.aimX, y + 6);
+  }
 
   dropPlanet(x) {
-    const level = this.nextLevel;
-    const radius = LEVELS[level].radius;
-    const planet = this.matter.add.image(x, 325, this.textureKey(level), undefined, {
-      restitution: 0.12, friction: 0.08, frictionAir: 0.006, density: 0.0012,
-    });
-    planet.setCircle(radius);
-    planet.setDepth(4);
-    planet.level = level;
-    planet.merging = false;
-    this.planets.set(planet.body.id, planet);
-    this.dropLocked = true;
-    this.time.delayedCall(420, () => { this.dropLocked = false; });
-    this.nextLevel = Phaser.Math.Between(0, 2);
-    this.preview.setTexture(this.textureKey(this.nextLevel));
-    this.preview.setDisplaySize(LEVELS[this.nextLevel].radius * 2, LEVELS[this.nextLevel].radius * 2);
+    if (this.dropping || this.paused) return;
+    this.spawnPlanet(x, 330, this.nextLevel, false);
+    this.dropping = true;
+    this.time.delayedCall(450, () => { this.dropping = false; });
+    this.nextLevel = Phaser.Math.Between(0, 4);
+    this.nextIcon.setTexture('cosmo-' + this.nextLevel);
+    this.preview.setTexture('cosmo-' + this.nextLevel);
   }
 
-  handleCollision(bodyA, bodyB) {
+  spawnPlanet(x, y, level, initial = false) {
+    const data = LEVELS[level];
+    const sprite = this.matter.add.image(x, y, 'cosmo-' + level, undefined, {
+      restitution: 0.16, friction: 0.04, frictionAir: 0.008, density: 0.0012,
+      isStatic: initial,
+    });
+    sprite.setCircle(data.r);
+    sprite.setDepth(5);
+    sprite.level = level;
+    sprite.merging = false;
+    if (initial) sprite.setStatic(false);
+    this.planets.set(sprite.body.id, sprite);
+    return sprite;
+  }
+
+  mergeCollision(bodyA, bodyB) {
     const a = this.planets.get(bodyA.id);
     const b = this.planets.get(bodyB.id);
-    if (!a || !b || a === b || a.level !== b.level || a.merging || b.merging) return;
-    if (a.level >= LEVELS.length - 1) return;
+    if (!a || !b || a === b || a.level !== b.level || a.merging || b.merging || a.level >= LEVELS.length - 1) return;
     a.merging = true;
     b.merging = true;
-    const nextLevel = a.level + 1;
+    const level = a.level + 1;
     const x = (a.x + b.x) / 2;
     const y = (a.y + b.y) / 2;
-    this.time.delayedCall(40, () => {
+    this.time.delayedCall(45, () => {
+      if (!a.active || !b.active) return;
       this.planets.delete(a.body.id);
       this.planets.delete(b.body.id);
       a.destroy();
       b.destroy();
-      const merged = this.matter.add.image(x, y, this.textureKey(nextLevel), undefined, {
-        restitution: 0.12, friction: 0.08, frictionAir: 0.006, density: 0.0012,
-      });
-      merged.setCircle(LEVELS[nextLevel].radius);
-      merged.setDepth(4);
-      merged.level = nextLevel;
-      merged.merging = false;
-      this.planets.set(merged.body.id, merged);
-      this.score += LEVELS[nextLevel].points;
-      this.scoreText.setText(`SCORE  ${this.score}`);
-      this.tweens.add({ targets: merged, scale: 1.18, duration: 110, yoyo: true, ease: 'Back.Out' });
+      const merged = this.spawnPlanet(x, y, level);
+      const now = this.time.now;
+      this.combo = now - this.lastMergeAt < 1600 ? this.combo + 1 : 1;
+      this.lastMergeAt = now;
+      const points = LEVELS[level].points * this.combo;
+      this.score += points;
+      this.scoreText.setText(this.score.toLocaleString());
+      if (this.score > this.best) {
+        this.best = this.score;
+        this.bestText.setText(this.best.toLocaleString());
+        localStorage.setItem('cosmo-best', String(this.best));
+      }
+      this.showFloatingText(x, y - LEVELS[level].r, this.combo > 1 ? 'COMBO x' + this.combo + '!' : '+' + points, this.combo > 1 ? '#ffd34d' : '#ffffff');
+      this.tweens.add({ targets: merged, scale: 1.12, duration: 120, yoyo: true, ease: 'Back.Out' });
     });
+  }
+
+  showFloatingText(x, y, value, color) {
+    const t = this.add.text(x, y, value, { fontSize: '28px', fontStyle: 'bold', color, shadow: { color, blur: 14, fill: true } }).setOrigin(0.5).setDepth(20);
+    this.tweens.add({ targets: t, y: y - 55, alpha: 0, duration: 850, onComplete: () => t.destroy() });
+  }
+
+  makeRoundButton(x, y, label, callback, size) {
+    const circle = this.add.circle(x, y, 26, 0x171d4a, 0.8).setStrokeStyle(2, 0x6578df, 1).setDepth(30);
+    const text = this.add.text(x, y, label, { fontSize: size + 'px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5).setDepth(31);
+    const hit = this.add.circle(x, y, 31, 0xffffff, 0.001).setDepth(32).setInteractive({ useHandCursor: true });
+    hit.on('pointerdown', callback);
+    return { circle, text, hit };
+  }
+
+  makePill(x, y, label, count, callback) {
+    const bg = this.add.rectangle(x, y, 270, 76, 0x4434a0, 1).setStrokeStyle(2, 0x9079ff, 1).setDepth(20);
+    bg.setRadius?.(38);
+    const text = this.add.text(x - 12, y, label, { fontSize: '26px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 2 }).setOrigin(0.5).setDepth(21);
+    const badge = this.add.circle(x + 68, y, 18, 0xffd64e).setDepth(21);
+    const number = this.add.text(x + 68, y, String(count), { fontSize: '20px', fontStyle: 'bold', color: '#28214c' }).setOrigin(0.5).setDepth(22);
+    const hit = this.add.rectangle(x, y, 270, 76, 0xffffff, 0.001).setDepth(23).setInteractive({ useHandCursor: true });
+    hit.on('pointerdown', callback);
+    if (label === 'SHAKE') this.shakeCount = number;
+    if (label === 'VACUUM') this.vacuumCount = number;
+  }
+
+  useShake() {
+    if (this.shakes < 1 || this.paused) return;
+    this.shakes -= 1;
+    this.shakeCount.setText(String(this.shakes));
+    this.planets.forEach((p) => p.setVelocity(Phaser.Math.Between(-8, 8), Phaser.Math.Between(-10, -3)));
+  }
+
+  useVacuum() {
+    if (this.vacuums < 1 || this.paused) return;
+    this.vacuums -= 1;
+    this.vacuumCount.setText(String(this.vacuums));
+    const candidates = [...this.planets.values()].filter((p) => p.active).sort((a, b) => a.level - b.level);
+    candidates.slice(0, 3).forEach((p) => {
+      this.planets.delete(p.body.id);
+      this.tweens.add({ targets: p, alpha: 0, scale: 0, duration: 250, onComplete: () => p.destroy() });
+    });
+  }
+
+  togglePause() {
+    this.paused = !this.paused;
+    this.matter.world.enabled = !this.paused;
+    if (this.pauseOverlay) {
+      this.pauseOverlay.destroy(true);
+      this.pauseOverlay = null;
+      return;
+    }
+    const group = this.add.container(360, 640).setDepth(100);
+    const shade = this.add.rectangle(0, 0, W, H, 0x050719, 0.78);
+    const panel = this.add.rectangle(0, 0, 440, 260, 0x25235f, 1).setStrokeStyle(2, 0x8d7cff);
+    const title = this.add.text(0, -55, 'PAUSED', { fontSize: '42px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5);
+    const resume = this.add.text(0, 40, 'TAP TO RESUME', { fontSize: '24px', fontStyle: 'bold', color: '#ffe06a' }).setOrigin(0.5);
+    group.add([shade, panel, title, resume]);
+    shade.setInteractive().on('pointerdown', () => this.togglePause());
+    this.pauseOverlay = group;
   }
 }
