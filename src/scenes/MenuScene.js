@@ -173,7 +173,11 @@ export default class MenuScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(10);
   }
 
-  startGame() {\n    this.scene.start('GameScene');\n  }\n\n  showMilestoneNotice() {
+  startGame() {
+    this.scene.start('GameScene');
+  }
+
+  showMilestoneNotice() {
     if (this.notice) return;
     const shade = this.add.rectangle(360, 640, 720, 1280, 0x030615, 0.72).setDepth(50);
     const panel = this.add.rectangle(360, 640, 540, 250, 0x171f49, 1).setDepth(51);
