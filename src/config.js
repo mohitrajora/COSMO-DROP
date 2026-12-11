@@ -15,6 +15,14 @@ export const GAME = {
     maxMergesPerStep: 24,
     spawnedTierWeights: [34, 28, 20, 12, 6],
   },
+  scoring: {
+    comboWindowMs: 1200,
+    maxComboMultiplier: 5,
+    supernovaBonus: 500,
+    countUpDurationMs: 420,
+    floatingTextDurationMs: 850,
+    floatingTextRisePx: 55,
+  },
   backgroundStars: {
     farCount: 105,
     midCount: 58,
