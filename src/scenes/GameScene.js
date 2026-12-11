@@ -24,6 +24,8 @@ export default class GameScene extends Phaser.Scene {
     super('GameScene');
     this.planets = new Map();
     this.isReady = false;
+    this.keyDownCount = 0;
+    this.lastKeyCode = null;
     this.score = 0;
     this.best = 0;
     try {
@@ -272,6 +274,8 @@ export default class GameScene extends Phaser.Scene {
     // Native key events are used for consistent behaviour when the canvas is
     // CSS-scaled, embedded, or running inside a mobile/desktop browser wrapper.
     const onKeyDown = (event) => {
+      this.keyDownCount += 1;
+      this.lastKeyCode = event.code;
       const code = event.code;
       const isDropKey = code === 'Space' || code === 'ArrowDown' || code === 'Enter';
       const isPauseKey = code === 'Escape' || code === 'KeyP';
