@@ -230,7 +230,11 @@ export default class MenuScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(10);
   }
 
-  startGame() {\n    this.scene.start('GameScene');\n  }\n\n  showMilestoneNotice() {
+  startGame() {
+    this.scene.start('GameScene');
+  }
+
+  showMilestoneNotice() {
     if (this.notice) return;
     const overlay = this.add.container(360, 640).setDepth(100);
     const shade = this.add.rectangle(0, 0, GAME.width, GAME.height, 0x030615, 0.76)
