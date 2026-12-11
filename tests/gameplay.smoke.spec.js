@@ -143,6 +143,84 @@ test('matching planets merge, score increases and best score is saved', async ({
 });
 
 
+test('all 11 procedural planet tier textures are generated with the requested progression', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.tierCount).toBe(11);
+  expect(state.textureCount).toBe(11);
+  expect(state.tiers.map((tier) => tier.name)).toEqual([
+    'Stardust', 'Asteroid', 'Moon', 'Mars', 'Earth', 'Neptune',
+    'Saturn', 'Jupiter', 'Sun', 'Neutron Star', 'Black Hole',
+  ]);
+  expect(state.tiers.map((tier) => tier.radius)).toEqual([
+    14, 20, 28, 36, 45, 56, 68, 82, 96, 110, 125,
+  ]);
+  expect(pageErrors).toEqual([]);
+});
+
+test('merge queue processes two separate pairs after one physics step without double-merging', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  await page.evaluate(() => window.__COSMO_TEST__.spawnParallelPairs());
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount),
+    { timeout: 10000 },
+  ).toBe(2);
+
+  const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.planetLevels).toEqual([1, 1]);
+  expect(state.mergeCount).toBe(2);
+  expect(state.pendingMerges).toBe(0);
+  expect(state.score).toBeGreaterThan(0);
+  expect(pageErrors).toEqual([]);
+});
+
+test('a newly merged planet can trigger a chain reaction on the following physics step', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  await page.evaluate(() => window.__COSMO_TEST__.spawnChainReaction());
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount),
+    { timeout: 10000 },
+  ).toBe(1);
+
+  const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.planetLevels).toEqual([2]);
+  expect(state.mergeCount).toBe(2);
+  expect(state.score).toBeGreaterThan(0);
+  expect(pageErrors).toEqual([]);
+});
+
+test('two Black Holes are consumed by a Supernova and award 500 points', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  await page.evaluate(() => window.__COSMO_TEST__.spawnSupernovaPair());
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__.snapshot().supernovaCount),
+    { timeout: 10000 },
+  ).toBe(1);
+
+  const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.planetCount).toBe(0);
+  expect(state.mergeCount).toBe(0);
+  expect(state.score).toBe(500);
+  expect(state.best).toBeGreaterThanOrEqual(500);
+  expect(pageErrors).toEqual([]);
+});
+
 test('rapid real mouse clicks and queued bursts do not stall the frame loop', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
