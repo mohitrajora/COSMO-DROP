@@ -151,17 +151,17 @@ test('tier points, 1.2-second combo window and x5 multiplier cap are exact', asy
   const canvas = page.locator('canvas');
   await enterGame(page, canvas);
 
-  const awards = await page.evaluate(() => window.__COSMO_TEST__.awardMergeSequence(1, [0, 100, 200, 300, 400, 500]));
+  const result = await page.evaluate(() =>
+    window.__COSMO_TEST__.simulateScoreSequence(1, [0, 100, 200, 300, 400, 500], 1701),
+  );
+  const awards = result.awards;
   expect(awards.map((award) => award.multiplier)).toEqual([1, 2, 3, 4, 5, 5]);
   expect(awards.map((award) => award.points)).toEqual([3, 6, 9, 12, 15, 15]);
   expect(awards.at(-1).score).toBe(60);
   expect(awards.at(-1).best).toBe(60);
-
-  const reset = await page.evaluate(() => window.__COSMO_TEST__.resetComboAt(1701));
-  expect(reset).toBe(true);
-  const afterReset = await page.evaluate(() => window.__COSMO_TEST__.awardMergeSequence(1, [1702]));
-  expect(afterReset[0].multiplier).toBe(1);
-  expect(afterReset[0].points).toBe(3);
+  expect(result.reset).toBe(true);
+  expect(result.afterReset.multiplier).toBe(1);
+  expect(result.afterReset.points).toBe(3);
 });
 
 test('score HUD counts up and the evolution strip advances with merged tiers', async ({ page }) => {
