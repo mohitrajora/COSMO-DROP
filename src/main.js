@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { GAME } from './config.js';
 import BootScene from './scenes/BootScene.js';
 import MenuScene from './scenes/MenuScene.js';
-import GameScene from './scenes/GameScene.js';
 
 const gameConfig = {
   type: Phaser.AUTO,
@@ -17,23 +16,29 @@ const gameConfig = {
     height: GAME.height,
     expandParent: false,
   },
-  render: GAME.render,
+  render: {
+    antialias: true,
+    pixelArt: false,
+    roundPixels: false,
+    powerPreference: 'high-performance',
+  },
   physics: {
     default: 'matter',
     matter: {
-      gravity: { x: 0, y: 1 },
-      positionIterations: 8,
-      velocityIterations: 6,
+      gravity: { x: 0, y: GAME.physics.gravityY },
+      positionIterations: GAME.physics.positionIterations,
+      velocityIterations: GAME.physics.velocityIterations,
       enableSleeping: true,
       debug: false,
     },
   },
-  scene: [BootScene, MenuScene, GameScene],
+  scene: [BootScene, MenuScene],
 };
 
 const game = new Phaser.Game(gameConfig);
 
 window.addEventListener('contextmenu', (event) => event.preventDefault());
 window.addEventListener('wheel', (event) => event.preventDefault(), { passive: false });
+window.addEventListener('gesturestart', (event) => event.preventDefault(), { passive: false });
 
 export default game;
