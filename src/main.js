@@ -79,6 +79,7 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         lastGameOverTap: scene?.lastGameOverTap ?? null,
         restartRequested: scene?.restartRequested ?? false,
         menuRequested: scene?.menuRequested ?? false,
+        pendingSceneAction: scene?.pendingSceneAction ?? null,
         dangerWarningActive: scene?.dangerWarningActive ?? false,
         overflowingPlanetCount: scene?.overflowingPlanetCount ?? 0,
         longestOverflowMs: scene?.longestOverflowMs ?? 0,
