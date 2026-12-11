@@ -81,6 +81,10 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
       scene.currentLevel = currentLevel;
       scene.nextLevel = nextLevel;
       xs.forEach((x) => scene.dropPlanet(x));
+      return {
+        planetCount: scene.planets.size,
+        pendingDrops: scene.pendingDrops.length,
+      };
     },
   };
 }
