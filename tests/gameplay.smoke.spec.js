@@ -425,6 +425,14 @@ test('Game Over Play Again restarts a clean run and preserves the saved best sco
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().gameOver)).toBe(true);
 
   await tapGamePoint(page, canvas, 230, 810);
+  const restartTapState = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  console.log('Restart button tap diagnostic:', {
+    gameOver: restartTapState.gameOver,
+    lastGameOverTap: restartTapState.lastGameOverTap,
+    restartRequested: restartTapState.restartRequested,
+    ready: restartTapState.ready,
+    scenes: restartTapState.activeSceneKeys,
+  });
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().gameOver)).toBe(false);
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().ready)).toBe(true);
 
@@ -454,6 +462,13 @@ test('Game Over Main Menu button returns to the menu scene', async ({ page }) =>
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().gameOver)).toBe(true);
 
   await tapGamePoint(page, canvas, 490, 810);
+  const menuTapState = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  console.log('Main menu button tap diagnostic:', {
+    gameOver: menuTapState.gameOver,
+    lastGameOverTap: menuTapState.lastGameOverTap,
+    menuRequested: menuTapState.menuRequested,
+    scenes: menuTapState.activeSceneKeys,
+  });
   await expect.poll(
     () => page.evaluate(() => window.__COSMO_TEST__.snapshot().activeSceneKeys.includes('MenuScene')),
   ).toBe(true);
