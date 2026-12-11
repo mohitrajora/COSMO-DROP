@@ -11,7 +11,7 @@ const gameConfig = {
   backgroundColor: GAME.background,
   scale: {
     mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
+    // CSS owns centering; Phaser's margin-based autoCenter conflicts with the centered wrapper.\n    autoCenter: Phaser.Scale.NO_CENTER,
     width: GAME.width,
     height: GAME.height,
     expandParent: false,
