@@ -13,16 +13,22 @@ export default class MergeSystem {
     this.totalMerges = 0;
     this.totalSupernovas = 0;
 
-    this.handleCollisionStart = (event) => {
-      for (const pair of event.pairs ?? []) {
-        this.enqueuePair(pair.bodyA, pair.bodyB);
-      }
-    };
+    this.handleCollisionStart = (event) => this.enqueueContacts(event);
+    // Matter can report an already-overlapping pair as active on the next
+    // physics step (for example, a chain-reaction planet spawned post-step).
+    this.handleCollisionActive = (event) => this.enqueueContacts(event);
 
     this.handleAfterUpdate = () => this.processAfterPhysicsStep();
 
     scene.matter.world.on('collisionstart', this.handleCollisionStart);
+    scene.matter.world.on('collisionactive', this.handleCollisionActive);
     scene.matter.world.on('afterupdate', this.handleAfterUpdate);
+  }
+
+  enqueueContacts(event) {
+    for (const pair of event.pairs ?? []) {
+      this.enqueuePair(pair.bodyA, pair.bodyB);
+    }
   }
 
   enqueuePair(bodyA, bodyB) {
@@ -91,6 +97,7 @@ export default class MergeSystem {
 
   clear() {
     this.scene.matter.world.off('collisionstart', this.handleCollisionStart);
+    this.scene.matter.world.off('collisionactive', this.handleCollisionActive);
     this.scene.matter.world.off('afterupdate', this.handleAfterUpdate);
     this.queue.length = 0;
     this.queuedPairKeys.clear();
