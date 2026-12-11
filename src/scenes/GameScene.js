@@ -75,6 +75,8 @@ export default class GameScene extends Phaser.Scene {
 
   createTextures() {
     LEVELS.forEach((level, index) => {
+      const key = 'cosmo-' + index;
+      if (this.textures.exists(key)) return;
       const size = 2 * level.r + 30;
       const texture = this.textures.createCanvas('cosmo-' + index, size, size);
       const ctx = texture.getContext();
