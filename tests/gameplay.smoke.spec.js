@@ -137,7 +137,7 @@ test('matching planets merge, score increases and best score is saved', async ({
 });
 
 
-test('rapid real mouse clicks and queued drop bursts do not stall the frame loop', async ({ page }) => {
+test('rapid real mouse clicks and queued bursts do not stall the frame loop', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   const canvas = page.locator('canvas');
@@ -149,26 +149,30 @@ test('rapid real mouse clicks and queued drop bursts do not stall the frame loop
     gamePoint(canvas, 360, 390),
     gamePoint(canvas, 500, 390),
   ]);
+  const ticksBeforeClicks = await page.evaluate(() => window.__COSMO_TEST__.snapshot().updateTicks);
   for (const point of points) {
     await page.mouse.click(point.x, point.y, { delay: 1 });
   }
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount), { timeout: 5000 }).toBe(3);
+  const afterClicks = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(afterClicks.updateTicks).toBeGreaterThan(ticksBeforeClicks);
 
-  // A deterministic synchronous burst verifies the bounded queue itself.
-  await page.evaluate(() => window.__COSMO_TEST__.burstDrops([200, 360, 520]));
-  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(4);
+  // Restart cleanly and stress the queue with three calls in one JS turn.
+  await enterGame(page, canvas);
+  await page.evaluate(() => window.__COSMO_TEST__.burstDrops([200, 360, 520], 10, 9));
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(1);
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().pendingDrops)).toBe(2);
 
   const ticksBeforeDrain = await page.evaluate(() => window.__COSMO_TEST__.snapshot().updateTicks);
   await expect.poll(
     () => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount),
     { timeout: 5000 },
-  ).toBe(6);
+  ).toBe(3);
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().pendingDrops)).toBe(0);
 
-  const after = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
-  expect(after.planetXs).toHaveLength(6);
-  expect(after.updateTicks).toBeGreaterThan(ticksBeforeDrain);
+  const afterDrain = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(afterDrain.planetXs).toHaveLength(3);
+  expect(afterDrain.updateTicks).toBeGreaterThan(ticksBeforeDrain);
   expect(pageErrors).toEqual([]);
 });
 
