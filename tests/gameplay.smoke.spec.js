@@ -186,7 +186,7 @@ test('merge queue processes two separate pairs after one physics step without do
 
 test('a newly merged planet can trigger a chain reaction on the following physics step', async ({ page }) => {
   const pageErrors = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('pageerror', (error) => pageErrors.push({ message: error.message, stack: error.stack }));
   const canvas = page.locator('canvas');
   await enterGame(page, canvas);
 
@@ -200,6 +200,7 @@ test('a newly merged planet can trigger a chain reaction on the following physic
   expect(state.planetLevels).toEqual([2]);
   expect(state.mergeCount).toBe(2);
   expect(state.score).toBeGreaterThan(0);
+  console.log('Chain reaction browser errors:', pageErrors);
   expect(pageErrors).toEqual([]);
 });
 
