@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { GAME, PLANET_TIERS } from '../config.js';
 import { createPlanetTextures } from '../systems/TextureFactory.js';
 import MergeSystem from '../systems/MergeSystem.js';
+import ScoreSystem from '../systems/ScoreSystem.js';
+import { loadSave, saveBestScore, saveAudioSettings } from '../systems/Storage.js';
 
 const W = 720;
 const H = 1280;
@@ -19,14 +21,14 @@ export default class GameScene extends Phaser.Scene {
     this.isReady = false;
     this.keyDownCount = 0;
     this.lastKeyCode = null;
-    this.score = 0;
-    this.best = 0;
-    try {
-      this.best = Number(window.localStorage.getItem('cosmo-best') || 0);
-      if (!Number.isFinite(this.best) || this.best < 0) this.best = 0;
-    } catch {
-      this.best = 0;
-    }
+    this.saveData = loadSave();
+    this.scoreSystem = new ScoreSystem({ score: 0, best: this.saveData.bestScore });
+    this.score = this.scoreSystem.score;
+    this.best = this.scoreSystem.best;
+    this.displayedScore = 0;
+    this.scoreDisplayValue = { value: 0 };
+    this.scoreTween = null;
+    this.highestTierReached = 0;
     this.lastGeneratedTier = -1;
     this.generatedTierStreak = 0;
     this.currentLevel = this.randomNextLevel(-1);
@@ -42,8 +44,9 @@ export default class GameScene extends Phaser.Scene {
     this.shakes = 1;
     this.vacuums = 1;
     this.combo = 0;
-    this.lastMergeAt = 0;
-    this.muted = false;
+    this.lastMergeAt = null;
+    this.muted = this.saveData.muted;
+    this.musicEnabled = this.saveData.musicEnabled;
     this.audioContext = null;
     this.lastShakeAt = 0;
   }
@@ -87,11 +90,15 @@ export default class GameScene extends Phaser.Scene {
       fontFamily: 'Trebuchet MS, sans-serif', fontSize: '42px', fontStyle: 'bold',
       color: '#f7f8ff', letterSpacing: 4, shadow: { color: '#8794ff', blur: 18, fill: true },
     }).setOrigin(0.5);
-    this.soundButtonText = this.makeRoundButton(662, 54, '◖))', 24);
+    this.soundButtonText = this.makeRoundButton(662, 54, this.muted ? '×' : '◖))', 24);
     this.add.text(56, 130, 'BEST', { fontSize: '20px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4 });
     this.bestText = this.add.text(56, 164, this.best.toLocaleString(), { fontSize: '34px', fontStyle: 'bold', color: '#ffd84d' });
     this.add.text(360, 115, 'SCORE', { fontSize: '20px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4 }).setOrigin(0.5);
     this.scoreText = this.add.text(360, 145, '0', { fontSize: '72px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5, 0);
+    this.comboText = this.add.text(360, 232, '', {
+      fontSize: '17px', fontStyle: 'bold', color: '#ffd34d', letterSpacing: 2,
+      shadow: { color: '#ffd34d', blur: 12, fill: true },
+    }).setOrigin(0.5).setVisible(false);
     this.add.text(560, 130, 'NEXT', { fontSize: '20px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4 }).setOrigin(0.5);
     this.nextIcon = this.add.image(560, 220, 'cosmo-' + this.nextLevel).setScale(0.82);
   }
@@ -113,14 +120,42 @@ export default class GameScene extends Phaser.Scene {
   createEvolution() {
     this.add.text(360, 1050, 'EVOLUTION', { fontSize: '16px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4 }).setOrigin(0.5);
     this.evolutionIcons = [];
+    this.evolutionRings = [];
     const startX = 72;
     const gap = 57;
     PLANET_TIERS.forEach((level, i) => {
-      const icon = this.add.image(startX + i * gap, 1100, 'cosmo-' + i);
+      const x = startX + i * gap;
+      const ring = this.add.circle(x, 1100, 21, 0xffffff, 0)
+        .setStrokeStyle(2, 0xffd34d, i === 0 ? 0.95 : 0)
+        .setVisible(i === 0)
+        .setDepth(3);
+      const icon = this.add.image(x, 1100, 'cosmo-' + i).setDepth(4);
       icon.setDisplaySize(34, 34);
+      icon.setAlpha(i === 0 ? 1 : 0.48);
       this.evolutionIcons.push(icon);
-      if (i < PLANET_TIERS.length - 1) this.add.text(startX + i * gap + 28, 1100, '›', { fontSize: '28px', color: '#8794d6' }).setOrigin(0.5);
+      this.evolutionRings.push(ring);
+      if (i < PLANET_TIERS.length - 1) {
+        this.add.text(x + 28, 1100, '›', { fontSize: '28px', color: '#8794d6' }).setOrigin(0.5);
+      }
     });
+    this.evolutionName = this.add.text(360, 1130, 'STARDUST', {
+      fontSize: '12px', fontStyle: 'bold', color: '#b9c7ff', letterSpacing: 2,
+    }).setOrigin(0.5);
+  }
+
+  updateEvolutionProgress(tierIndex) {
+    if (!Number.isInteger(tierIndex) || tierIndex < 0 || tierIndex >= PLANET_TIERS.length) return;
+    this.highestTierReached = Math.max(this.highestTierReached, tierIndex);
+    this.evolutionIcons.forEach((icon, index) => {
+      icon.setAlpha(index <= this.highestTierReached ? 1 : 0.48);
+      icon.setScale(index === tierIndex ? 1.12 : (index <= this.highestTierReached ? 1 : 0.82));
+    });
+    this.evolutionRings.forEach((ring, index) => {
+      ring.setVisible(index === tierIndex);
+      ring.setStrokeStyle(2, 0xffd34d, index === tierIndex ? 0.95 : 0);
+    });
+    this.evolutionName.setText(PLANET_TIERS[tierIndex].name.toUpperCase());
+    this.evolutionName.setColor(tierIndex >= 8 ? '#ffe28a' : '#b9c7ff');
   }
 
   createPowerButtons() {
@@ -239,9 +274,11 @@ export default class GameScene extends Phaser.Scene {
       const code = event.code;
       const isDropKey = code === 'Space' || code === 'ArrowDown' || code === 'Enter';
       const isPauseKey = code === 'Escape' || code === 'KeyP';
+      const isMuteKey = code === 'KeyM';
       if (isDropKey) event.preventDefault();
-      if (event.repeat && (isDropKey || isPauseKey)) return;
+      if (event.repeat && (isDropKey || isPauseKey || isMuteKey)) return;
       if (isPauseKey) { this.togglePause(); return; }
+      if (isMuteKey) { this.toggleSound(); return; }
       if (this.paused) return;
       if (code === 'ArrowLeft' || code === 'KeyA') this.setAimX(this.aimX - 24);
       else if (code === 'ArrowRight' || code === 'KeyD') this.setAimX(this.aimX + 24);
@@ -371,52 +408,79 @@ export default class GameScene extends Phaser.Scene {
     return sprite;
   }
 
-  onPlanetMerged(x, y, level, mergedPlanet) {
-    this.mergeCount += 1;
-    const now = this.time.now;
-    this.combo = now - this.lastMergeAt < 1600 ? this.combo + 1 : 1;
-    this.lastMergeAt = now;
+  applyScoreAward(award) {
+    this.score = award.score;
+    this.best = award.best;
+    this.combo = this.scoreSystem.combo;
+    this.animateScoreCountUp();
 
-    const points = PLANET_TIERS[level].points * this.combo;
-    this.score += points;
-    this.scoreText.setText(this.score.toLocaleString());
-    this.playTone(640 + Math.min(level * 55, 380), 0.16, 'sine', 0.06);
-
-    if (this.score > this.best) {
-      this.best = this.score;
+    if (award.newBest) {
       this.bestText.setText(this.best.toLocaleString());
-      try {
-        window.localStorage.setItem('cosmo-best', String(this.best));
-      } catch {
-        // Storage may be blocked in embedded game portals.
-      }
+      this.saveData = saveBestScore(this.best);
     }
 
-    const message = this.combo > 1 ? 'COMBO x' + this.combo + '!' : '+' + points;
-    this.showFloatingText(x, y - PLANET_TIERS[level].r, message, this.combo > 1 ? '#ffd34d' : '#ffffff');
-    // Keep Matter-backed sprite scale untouched here. A chain reaction can
-    // consume this body on the very next physics step; tweening its Matter
-    // scale while destroying the body can leave the tween with no body.
-    // The merge pop/particle juice is intentionally part of the later juice milestone.
+    if (this.combo > 1) {
+      this.comboText.setText('COMBO  ×' + this.combo);
+      this.comboText.setVisible(true);
+    } else if (this.combo === 1) {
+      this.comboText.setText('COMBO  ×1');
+      this.comboText.setVisible(true);
+    }
+  }
+
+  animateScoreCountUp() {
+    this.scoreTween?.stop();
+    this.scoreDisplayValue.value = this.displayedScore;
+    this.scoreTween = this.tweens.add({
+      targets: this.scoreDisplayValue,
+      value: this.score,
+      duration: GAME.scoring.countUpDurationMs,
+      ease: 'Cubic.Out',
+      onUpdate: () => {
+        this.displayedScore = this.scoreDisplayValue.value;
+        this.scoreText.setText(Math.round(this.displayedScore).toLocaleString());
+      },
+      onComplete: () => {
+        this.displayedScore = this.score;
+        this.scoreText.setText(this.score.toLocaleString());
+        this.scoreTween = null;
+      },
+    });
+  }
+
+  onPlanetMerged(x, y, level, mergedPlanet) {
+    this.mergeCount += 1;
+    const award = this.scoreSystem.awardMerge(level, this.time.now);
+    this.lastMergeAt = this.scoreSystem.lastMergeAt;
+    this.applyScoreAward(award);
+    this.updateEvolutionProgress(level);
+
+    this.playTone(640 + Math.min(level * 55, 380), 0.16, 'sine', 0.06);
+    this.showFloatingText(
+      x,
+      y - PLANET_TIERS[level].r,
+      '+' + award.points,
+      '#ffffff',
+    );
+    if (award.multiplier > 1) {
+      this.showFloatingText(
+        x,
+        y - PLANET_TIERS[level].r - 34,
+        'COMBO ×' + award.multiplier + '!',
+        '#ffd34d',
+      );
+    }
+    // Matter-backed sprite scale is kept untouched: chain reactions can consume
+    // a newly merged body on the following physics step.
   }
 
   onSupernova(x, y) {
     this.supernovaCount += 1;
-    this.score += 500;
-    this.scoreText.setText(this.score.toLocaleString());
+    const award = this.scoreSystem.awardSupernova();
+    this.applyScoreAward(award);
     this.playTone(85, 0.48, 'sawtooth', 0.09);
     this.cameras.main.flash(260, 255, 244, 224);
     this.cameras.main.shake(620, 0.032);
-
-    if (this.score > this.best) {
-      this.best = this.score;
-      this.bestText.setText(this.best.toLocaleString());
-      try {
-        window.localStorage.setItem('cosmo-best', String(this.best));
-      } catch {
-        // Storage may be blocked in embedded game portals.
-      }
-    }
 
     const rays = this.add.graphics().setDepth(24);
     rays.lineStyle(5, 0xFFA6FF, 0.92);
@@ -447,11 +511,24 @@ export default class GameScene extends Phaser.Scene {
       },
     });
     this.showFloatingText(x, y - 150, 'SUPERNOVA +500', '#FFE9A8');
+    this.updateEvolutionProgress(PLANET_TIERS.length - 1);
   }
 
   showFloatingText(x, y, value, color) {
-    const t = this.add.text(x, y, value, { fontSize: '28px', fontStyle: 'bold', color, shadow: { color, blur: 14, fill: true } }).setOrigin(0.5).setDepth(20);
-    this.tweens.add({ targets: t, y: y - 55, alpha: 0, duration: 850, onComplete: () => t.destroy() });
+    const t = this.add.text(x, y, value, {
+      fontSize: '28px',
+      fontStyle: 'bold',
+      color,
+      shadow: { color, blur: 14, fill: true },
+    }).setOrigin(0.5).setDepth(20);
+    this.tweens.add({
+      targets: t,
+      y: y - GAME.scoring.floatingTextRisePx,
+      alpha: 0,
+      duration: GAME.scoring.floatingTextDurationMs,
+      ease: 'Cubic.Out',
+      onComplete: () => t.destroy(),
+    });
   }
 
   makeRoundButton(x, y, label, size) {
@@ -508,6 +585,10 @@ export default class GameScene extends Phaser.Scene {
     this.muted = !this.muted;
     this.soundButtonText?.setText(this.muted ? '×' : '◖))');
     this.soundButtonText?.setColor(this.muted ? '#ff8b9e' : '#ffffff');
+    this.saveData = saveAudioSettings({
+      muted: this.muted,
+      musicEnabled: this.musicEnabled,
+    });
     if (!this.muted) this.playTone(560, 0.1, 'sine', 0.045);
   }
 
@@ -563,6 +644,12 @@ export default class GameScene extends Phaser.Scene {
 
   update() {
     this.updateTicks += 1;
+
+    if (this.scoreSystem.update(this.time.now)) {
+      this.combo = 0;
+      this.lastMergeAt = null;
+      this.comboText?.setVisible(false);
+    }
 
     // Clamp the fastest bodies to protect collision stability at high energy.
     for (const planet of this.planets.values()) {
