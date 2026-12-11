@@ -52,6 +52,19 @@ export default class GameScene extends Phaser.Scene {
   }
 
   create() {
+    // Refresh storage at scene start so choices made on the menu are carried
+    // into this run even though Phaser constructs scenes up front.
+    this.saveData = loadSave();
+    this.scoreSystem = new ScoreSystem({ score: 0, best: this.saveData.bestScore });
+    this.score = this.scoreSystem.score;
+    this.best = this.scoreSystem.best;
+    this.displayedScore = 0;
+    this.scoreDisplayValue.value = 0;
+    this.combo = 0;
+    this.lastMergeAt = null;
+    this.muted = this.saveData.muted;
+    this.musicEnabled = this.saveData.musicEnabled;
+
     this.cameras.main.setBackgroundColor('#101033');
     this.drawBackground();
     this.createTextures();
