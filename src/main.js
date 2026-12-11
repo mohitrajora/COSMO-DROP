@@ -96,7 +96,7 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
       const scene = game.scene.getScene('GameScene');
       scene.spawnPlanet(300, 900, 0, false);
       scene.spawnPlanet(324, 900, 0, false);
-      scene.spawnPlanet(350, 900, 1, false);
+      scene.spawnPlanet(340, 900, 1, false);
     },
     spawnSupernovaPair() {
       const scene = game.scene.getScene('GameScene');
