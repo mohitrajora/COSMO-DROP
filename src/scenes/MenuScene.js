@@ -20,8 +20,8 @@ export default class MenuScene extends Phaser.Scene {
     this.createMenu();
     this.createFooter();
 
-    this.input.keyboard?.on('keydown-ENTER', () => this.showMilestoneNotice());
-    this.input.keyboard?.on('keydown-SPACE', () => this.showMilestoneNotice());
+    this.input.keyboard?.on('keydown-ENTER', () => this.startGame());
+    this.input.keyboard?.on('keydown-SPACE', () => this.startGame());
     this.scale.on('resize', this.handleResize, this);
   }
 
@@ -170,13 +170,13 @@ export default class MenuScene extends Phaser.Scene {
     hitArea.on('pointerout', () => {
       this.tweens.add({ targets: button, scale: 1, duration: 150, ease: 'Quad.Out' });
     });
-    hitArea.on('pointerdown', () => this.showMilestoneNotice());
+    hitArea.on('pointerdown', () => this.startGame());
   }
 
   createBestScore() {
     let best = 0;
     try {
-      best = Number(window.localStorage.getItem('cosmo-drop-best') || 0);
+      best = Number(window.localStorage.getItem('cosmo-best') || 0);
       if (!Number.isFinite(best) || best < 0) best = 0;
     } catch {
       best = 0;
@@ -230,7 +230,7 @@ export default class MenuScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(10);
   }
 
-  showMilestoneNotice() {
+  startGame() {\n    this.scene.start('GameScene');\n  }\n\n  showMilestoneNotice() {
     if (this.notice) return;
     const overlay = this.add.container(360, 640).setDepth(100);
     const shade = this.add.rectangle(0, 0, GAME.width, GAME.height, 0x030615, 0.76)
