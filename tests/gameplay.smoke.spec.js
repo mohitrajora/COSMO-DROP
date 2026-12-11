@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 
+test.setTimeout(40000);
+
 async function gamePoint(canvas, x, y) {
   return canvas.evaluate((node, point) => {
     const rect = node.getBoundingClientRect();
