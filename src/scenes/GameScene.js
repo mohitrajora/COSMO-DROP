@@ -214,23 +214,40 @@ export default class GameScene extends Phaser.Scene {
   }
 
   bindControls() {
+    // Start aiming anywhere in the play area. Keep tracking the pointer while
+    // the player drags, then drop on release even if the pointer is over the box.
+    this.isAiming = false;
+    this.input.on('pointerdown', (pointer) => {
+      if (this.paused || pointer.y < 250 || pointer.y > BOX.bottom) return;
+      this.isAiming = true;
+      this.setAimFromPointer(pointer);
+    });
     this.input.on('pointermove', (pointer) => {
-      if (pointer.y < 420 && pointer.y > 250) {
-        this.aimX = Phaser.Math.Clamp(pointer.x, BOX.left + 35, BOX.right - 35);
-        this.preview.x = this.aimX;
-        this.updateAimGuide();
+      if (this.isAiming && pointer.isDown && !this.paused) {
+        this.setAimFromPointer(pointer);
       }
     });
     this.input.on('pointerup', (pointer) => {
-      if (pointer.y >= 250 && pointer.y < 430 && !this.paused) this.dropPlanet(this.aimX);
-    });
-    this.input.on('pointerdown', (pointer) => {
-      if (pointer.y >= 250 && pointer.y < 430 && !this.paused) {
-        this.aimX = Phaser.Math.Clamp(pointer.x, BOX.left + 35, BOX.right - 35);
-        this.preview.x = this.aimX;
-        this.updateAimGuide();
+      if (!this.isAiming) return;
+      this.isAiming = false;
+      if (!this.paused) {
+        this.setAimFromPointer(pointer);
+        this.dropPlanet(this.aimX);
       }
     });
+
+    this.input.keyboard?.on('keydown-LEFT', () => this.setAimX(this.aimX - 24));
+    this.input.keyboard?.on('keydown-RIGHT', () => this.setAimX(this.aimX + 24));
+  }
+
+  setAimFromPointer(pointer) {
+    this.setAimX(pointer.x);
+  }
+
+  setAimX(x) {
+    this.aimX = Phaser.Math.Clamp(x, BOX.left + 35, BOX.right - 35);
+    if (this.preview) this.preview.x = this.aimX;
+    this.updateAimGuide();
   }
 
   updateAimGuide() {
@@ -342,7 +359,7 @@ export default class GameScene extends Phaser.Scene {
 
   togglePause() {
     this.paused = !this.paused;
-    this.matter.world.enabled = !this.paused;
+    if (this.paused) this.matter.world.pause();\n    else this.matter.world.resume();
     if (this.pauseOverlay) {
       this.pauseOverlay.destroy(true);
       this.pauseOverlay = null;
