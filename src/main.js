@@ -39,6 +39,26 @@ const gameConfig = {
 
 const game = new Phaser.Game(gameConfig);
 
+// Test-only state hook used by the CI browser smoke tests.
+if (new URLSearchParams(window.location.search).get('e2e') === '1') {
+  window.__COSMO_TEST__ = {
+    snapshot() {
+      const scene = game.scene.getScene('GameScene');
+      const planets = scene?.planets ? [...scene.planets.values()] : [];
+      return {
+        ready: scene?.isReady === true,
+        planetCount: planets.length,
+        score: scene?.score ?? null,
+        firstPlanetX: planets[0]?.x ?? null,
+        firstPlanetY: planets[0]?.y ?? null,
+        aimX: scene?.aimX ?? null,
+        dropping: scene?.dropping ?? false,
+        paused: scene?.paused ?? false,
+      };
+    },
+  };
+}
+
 window.addEventListener('contextmenu', (event) => event.preventDefault());
 window.addEventListener('wheel', (event) => event.preventDefault(), { passive: false });
 window.addEventListener('gesturestart', (event) => event.preventDefault(), { passive: false });
