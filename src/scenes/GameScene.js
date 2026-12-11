@@ -359,7 +359,8 @@ export default class GameScene extends Phaser.Scene {
 
   togglePause() {
     this.paused = !this.paused;
-    if (this.paused) this.matter.world.pause();\n    else this.matter.world.resume();
+    if (this.paused) this.matter.world.pause();
+    else this.matter.world.resume();
     if (this.pauseOverlay) {
       this.pauseOverlay.destroy(true);
       this.pauseOverlay = null;
