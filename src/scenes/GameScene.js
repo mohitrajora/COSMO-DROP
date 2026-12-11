@@ -527,11 +527,12 @@ export default class GameScene extends Phaser.Scene {
     const hint = this.add.text(0, 68, 'Your planets are safe here.', { fontSize: '18px', color: '#b7c2e8' }).setOrigin(0.5);
     group.add([shade, panel, title, resume, hint]);
     this.pauseOverlay = group;
-  }}
+  }
+
   update() {
     // Time-based cooldown cannot remain latched if a delayed timer is lost.
     if (this.dropping && this.time.now >= this.dropCooldownUntil) {
       this.dropping = false;
     }
   }
-
+}
