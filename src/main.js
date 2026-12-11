@@ -49,6 +49,7 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         ready: scene?.isReady === true,
         planetCount: planets.length,
         score: scene?.score ?? null,
+        best: scene?.best ?? null,
         firstPlanetX: planets[0]?.x ?? null,
         firstPlanetY: planets[0]?.y ?? null,
         lastPlanetX: planets.at(-1)?.x ?? null,
