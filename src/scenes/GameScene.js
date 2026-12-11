@@ -88,6 +88,8 @@ export default class GameScene extends Phaser.Scene {
     this.longestOverflowMs = 0;
     this.gameOverOverlay = null;
     this.pauseOverlay = null;
+    this.menuRequested = false;
+    this.lastGameOverTap = null;
     this.testDangerClockOverride = false;
     this.testDangerSpawnClock = 0;
     this.testDangerElapsedMs = 0;
@@ -273,10 +275,14 @@ export default class GameScene extends Phaser.Scene {
 
     const handleUiTap = (event, point) => {
       if (this.gameOver) {
-        // Game Over buttons are real Phaser interactive objects. Consume drop
-        // input here while allowing Phaser's input manager to dispatch button
-        // pointer events to those controls.
         event.preventDefault();
+        this.lastGameOverTap = { x: point.x, y: point.y };
+        // Keep the controls responsive through the same canvas input path as
+        // the rest of the game; Phaser button events are a second input route.
+        if (point.y >= 700 && point.y <= 900) {
+          if (point.x < 360) this.restartGame();
+          else this.returnToMenu();
+        }
         return true;
       }
 
@@ -913,13 +919,14 @@ export default class GameScene extends Phaser.Scene {
   }
 
   restartGame() {
-    if (!this.gameOver) return;
+    if (!this.gameOver || this.restartRequested) return;
     this.restartRequested = true;
     this.scene.restart();
   }
 
   returnToMenu() {
-    if (!this.gameOver) return;
+    if (!this.gameOver || this.menuRequested) return;
+    this.menuRequested = true;
     this.scene.start('MenuScene');
   }
 }
