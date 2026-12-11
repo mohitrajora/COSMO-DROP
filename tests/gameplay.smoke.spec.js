@@ -145,6 +145,73 @@ test('matching planets merge, score increases and best score is saved', async ({
 });
 
 
+test('tier points, 1.2-second combo window and x5 multiplier cap are exact', async ({ page }) => {
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  const awards = await page.evaluate(() => window.__COSMO_TEST__.awardMergeSequence(1, [0, 100, 200, 300, 400, 500]));
+  expect(awards.map((award) => award.multiplier)).toEqual([1, 2, 3, 4, 5, 5]);
+  expect(awards.map((award) => award.points)).toEqual([3, 6, 9, 12, 15, 15]);
+  expect(awards.at(-1).score).toBe(60);
+  expect(awards.at(-1).best).toBe(60);
+
+  const reset = await page.evaluate(() => window.__COSMO_TEST__.resetComboAt(1701));
+  expect(reset).toBe(true);
+  const afterReset = await page.evaluate(() => window.__COSMO_TEST__.awardMergeSequence(1, [1702]));
+  expect(afterReset[0].multiplier).toBe(1);
+  expect(afterReset[0].points).toBe(3);
+});
+
+test('score HUD counts up and the evolution strip advances with merged tiers', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  await page.evaluate(() => window.__COSMO_TEST__.spawnParallelPairs());
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().mergeCount)).toBe(2);
+  const duringCountUp = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(duringCountUp.score).toBe(9);
+  expect(duringCountUp.combo).toBe(2);
+  expect(duringCountUp.comboDisplay).toContain('2');
+  expect(duringCountUp.highestTierReached).toBe(1);
+  expect(duringCountUp.evolutionName).toBe('ASTEROID');
+
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__.snapshot().displayedScore),
+    { timeout: 2000 },
+  ).toBe(9);
+  const finalHud = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(finalHud.scoreDisplayText).toBe('9');
+  expect(pageErrors).toEqual([]);
+});
+
+test('save data keeps best score, mute, music preference and tutorial-seen flag', async ({ page }) => {
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  let saved = await page.evaluate(() => window.__COSMO_TEST__.snapshot().saved);
+  expect(saved.tutorialSeen).toBe(true);
+  expect(saved.bestScore).toBe(0);
+  expect(saved.muted).toBe(false);
+  expect(saved.musicEnabled).toBe(false);
+
+  await tapGamePoint(page, canvas, 662, 54);
+  saved = JSON.parse(await page.evaluate(() => localStorage.getItem('cosmo-save-v1')));
+  expect(saved.muted).toBe(true);
+
+  await page.evaluate(() => window.__COSMO_TEST__.setMusicEnabled(true));
+  saved = JSON.parse(await page.evaluate(() => localStorage.getItem('cosmo-save-v1')));
+  expect(saved.musicEnabled).toBe(true);
+  expect(saved.muted).toBe(true);
+
+  await enterGame(page, canvas);
+  saved = await page.evaluate(() => window.__COSMO_TEST__.snapshot().saved);
+  expect(saved.muted).toBe(true);
+  expect(saved.musicEnabled).toBe(true);
+  expect(saved.tutorialSeen).toBe(true);
+});
+
 test('all 11 procedural planet tier textures are generated with the requested progression', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -180,7 +247,8 @@ test('merge queue processes two separate pairs after one physics step without do
   expect(state.planetLevels).toEqual([1, 1]);
   expect(state.mergeCount).toBe(2);
   expect(state.pendingMerges).toBe(0);
-  expect(state.score).toBeGreaterThan(0);
+  expect(state.score).toBe(9);
+  expect(state.combo).toBe(2);
   expect(pageErrors).toEqual([]);
 });
 
@@ -199,7 +267,8 @@ test('a newly merged planet can trigger a chain reaction on the following physic
   const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   expect(state.planetLevels).toEqual([2]);
   expect(state.mergeCount).toBe(2);
-  expect(state.score).toBeGreaterThan(0);
+  expect(state.score).toBe(15);
+  expect(state.combo).toBe(2);
   console.log('Chain reaction browser errors:', pageErrors);
   expect(pageErrors).toEqual([]);
 });
