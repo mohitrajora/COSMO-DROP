@@ -430,6 +430,7 @@ test('Game Over Play Again restarts a clean run and preserves the saved best sco
     gameOver: restartTapState.gameOver,
     lastGameOverTap: restartTapState.lastGameOverTap,
     restartRequested: restartTapState.restartRequested,
+    pendingSceneAction: restartTapState.pendingSceneAction,
     ready: restartTapState.ready,
     scenes: restartTapState.activeSceneKeys,
     pageErrors,
@@ -468,6 +469,7 @@ test('Game Over Main Menu button returns to the menu scene', async ({ page }) =>
     gameOver: menuTapState.gameOver,
     lastGameOverTap: menuTapState.lastGameOverTap,
     menuRequested: menuTapState.menuRequested,
+    pendingSceneAction: menuTapState.pendingSceneAction,
     scenes: menuTapState.activeSceneKeys,
     pageErrors,
   });
