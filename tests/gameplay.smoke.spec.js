@@ -10,11 +10,12 @@ async function gamePoint(canvas, x, y) {
   }, { x, y });
 }
 
-async function enterGame(page, canvas) {
+async function enterGame(page, canvas, useTouch = false) {
   await page.goto('/?e2e=1');
   await expect(canvas).toBeVisible();
   const play = await gamePoint(canvas, 360, 810);
-  await page.mouse.click(play.x, play.y);
+  if (useTouch) await page.touchscreen.tap(play.x, play.y);
+  else await page.mouse.click(play.x, play.y);
   await expect.poll(
     () => page.evaluate(() => window.__COSMO_TEST__?.snapshot()?.ready),
     { timeout: 10000 },
@@ -76,7 +77,7 @@ test('touch tap creates a planet on a phone-sized viewport', async ({ browser })
   page.on('pageerror', (error) => pageErrors.push(error.message));
   const canvas = page.locator('canvas');
 
-  await enterGame(page, canvas);
+  await enterGame(page, canvas, true);
   const tap = await gamePoint(canvas, 360, 390);
   await page.touchscreen.tap(tap.x, tap.y);
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(1);
