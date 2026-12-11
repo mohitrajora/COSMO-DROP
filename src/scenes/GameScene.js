@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
-import { GAME } from '../config.js';
+import { GAME, PLANET_TIERS } from '../config.js';
+import { createPlanetTextures } from '../systems/TextureFactory.js';
+import MergeSystem from '../systems/MergeSystem.js';
 
 const W = 720;
 const H = 1280;
@@ -8,19 +10,7 @@ const DANGER_Y = 440;
 const DROP_INTERVAL_MS = 420;
 const MAX_QUEUED_DROPS = 2;
 const MAX_PLANETS = 80;
-const LEVELS = [
-  { r: 18, color: '#ffe36a', points: 2 },
-  { r: 25, color: '#b69a75', points: 4 },
-  { r: 31, color: '#d9dce8', points: 8 },
-  { r: 39, color: '#f36d45', points: 16 },
-  { r: 48, color: '#45a9f5', points: 32 },
-  { r: 59, color: '#345de0', points: 64 },
-  { r: 70, color: '#f0c76d', points: 128, ring: true },
-  { r: 47, color: '#d99b70', points: 256 },
-  { r: 52, color: '#ffb52e', points: 512 },
-  { r: 58, color: '#72dff5', points: 1024 },
-  { r: 66, color: '#171923', points: 2048 },
-];
+
 
 export default class GameScene extends Phaser.Scene {
   constructor() {
@@ -37,8 +27,13 @@ export default class GameScene extends Phaser.Scene {
     } catch {
       this.best = 0;
     }
-    this.currentLevel = Phaser.Math.Between(0, 4);
+    this.lastGeneratedTier = -1;
+    this.generatedTierStreak = 0;
+    this.currentLevel = this.randomNextLevel(-1);
     this.nextLevel = this.randomNextLevel(this.currentLevel);
+    this.mergeCount = 0;
+    this.supernovaCount = 0;
+    this.mergeSystem = null;
     this.dropping = false;
     this.dropCooldownUntil = 0;
     this.pendingDrops = [];
@@ -63,9 +58,8 @@ export default class GameScene extends Phaser.Scene {
     this.createPowerButtons();
     this.createPreview();
     this.bindControls();
-    this.matter.world.on('collisionstart', (event) => {
-      event.pairs.forEach(({ bodyA, bodyB }) => this.mergeCollision(bodyA, bodyB));
-    });
+    this.mergeSystem = new MergeSystem(this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.mergeSystem?.clear());
     this.isReady = true;
   }
 
@@ -84,74 +78,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   createTextures() {
-    LEVELS.forEach((level, index) => {
-      const key = 'cosmo-' + index;
-      if (this.textures.exists(key)) return;
-      const size = 2 * level.r + 30;
-      const texture = this.textures.createCanvas('cosmo-' + index, size, size);
-      const ctx = texture.getContext();
-      const cx = size / 2;
-      const cy = size / 2;
-      const r = level.r;
-      if (level.ring) {
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(-0.2);
-        ctx.strokeStyle = '#f5d37a';
-        ctx.lineWidth = 7;
-        ctx.beginPath();
-        ctx.ellipse(0, 8, r * 1.55, r * 0.34, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-      const glow = ctx.createRadialGradient(cx, cy, r * 0.35, cx, cy, r * 1.5);
-      glow.addColorStop(0, level.color + '00');
-      glow.addColorStop(0.7, level.color + '24');
-      glow.addColorStop(1, level.color + '00');
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r * 1.5, 0, Math.PI * 2);
-      ctx.fill();
-      const sphere = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.45, r * 0.05, cx, cy, r);
-      sphere.addColorStop(0, '#ffffff');
-      sphere.addColorStop(0.18, level.color);
-      sphere.addColorStop(1, level.color);
-      ctx.fillStyle = sphere;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 0.24;
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.ellipse(cx - r * 0.32, cy - r * 0.43, r * 0.34, r * 0.2, -0.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      const eyeY = cy + r * 0.02;
-      const eyeR = Math.max(2, r * 0.105);
-      ctx.fillStyle = '#11152c';
-      ctx.beginPath();
-      ctx.arc(cx - r * 0.3, eyeY, eyeR, 0, Math.PI * 2);
-      ctx.arc(cx + r * 0.3, eyeY, eyeR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#11152c';
-      ctx.lineWidth = Math.max(1.5, r * 0.035);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(cx, cy + r * 0.16, r * 0.28, 0.18, Math.PI - 0.18);
-      ctx.stroke();
-      if (level.ring) {
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(-0.2);
-        ctx.strokeStyle = '#f5d37a';
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.ellipse(0, 8, r * 1.55, r * 0.34, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-      texture.refresh();
-    });
+    this.textureDefinitions = createPlanetTextures(this);
   }
 
   createHeader() {
@@ -188,11 +115,11 @@ export default class GameScene extends Phaser.Scene {
     this.evolutionIcons = [];
     const startX = 72;
     const gap = 57;
-    LEVELS.forEach((level, i) => {
+    PLANET_TIERS.forEach((level, i) => {
       const icon = this.add.image(startX + i * gap, 1100, 'cosmo-' + i);
       icon.setDisplaySize(34, 34);
       this.evolutionIcons.push(icon);
-      if (i < LEVELS.length - 1) this.add.text(startX + i * gap + 28, 1100, '›', { fontSize: '28px', color: '#8794d6' }).setOrigin(0.5);
+      if (i < PLANET_TIERS.length - 1) this.add.text(startX + i * gap + 28, 1100, '›', { fontSize: '28px', color: '#8794d6' }).setOrigin(0.5);
     });
   }
 
@@ -207,7 +134,7 @@ export default class GameScene extends Phaser.Scene {
   createPreview() {
     this.aimX = 360;
     this.preview = this.add.image(this.aimX, 300, 'cosmo-' + this.currentLevel).setDepth(10);
-    this.preview.setDisplaySize(LEVELS[this.currentLevel].r * 1.8, LEVELS[this.currentLevel].r * 1.8);
+    this.preview.setDisplaySize(PLANET_TIERS[this.currentLevel].r * 1.8, PLANET_TIERS[this.currentLevel].r * 1.8);
     this.preview.setAlpha(0.95);
     this.updateAimGuide();
   }
@@ -352,8 +279,35 @@ export default class GameScene extends Phaser.Scene {
   }
 
   randomNextLevel(excludeLevel = -1) {
-    const choices = [0, 1, 2, 3, 4].filter((level) => level !== excludeLevel);
-    return Phaser.Utils.Array.GetRandom(choices);
+    const weights = GAME.physics.spawnedTierWeights;
+    let candidates = weights
+      .map((weight, index) => ({ index, weight }))
+      .filter((item) => item.index !== excludeLevel && item.weight > 0);
+
+    // Never allow a fourth consecutive preview of the same tier. The next
+    // tier is also kept different from the current one for clear readability.
+    if (this.generatedTierStreak >= 3) {
+      const withoutRepeatedTier = candidates.filter((item) => item.index !== this.lastGeneratedTier);
+      if (withoutRepeatedTier.length > 0) candidates = withoutRepeatedTier;
+    }
+
+    const totalWeight = candidates.reduce((sum, item) => sum + item.weight, 0);
+    let roll = Phaser.Math.Between(1, totalWeight);
+    let selected = candidates[candidates.length - 1].index;
+    for (const item of candidates) {
+      roll -= item.weight;
+      if (roll <= 0) {
+        selected = item.index;
+        break;
+      }
+    }
+
+    if (selected === this.lastGeneratedTier) this.generatedTierStreak += 1;
+    else {
+      this.lastGeneratedTier = selected;
+      this.generatedTierStreak = 1;
+    }
+    return selected;
   }
 
   dropPlanet(x) {
@@ -390,57 +344,112 @@ export default class GameScene extends Phaser.Scene {
     this.nextLevel = this.randomNextLevel(this.currentLevel);
     this.preview.setTexture('cosmo-' + this.currentLevel);
     this.nextIcon.setTexture('cosmo-' + this.nextLevel);
-    this.preview.setDisplaySize(LEVELS[this.currentLevel].r * 1.8, LEVELS[this.currentLevel].r * 1.8);
+    this.preview.setDisplaySize(PLANET_TIERS[this.currentLevel].r * 1.8, PLANET_TIERS[this.currentLevel].r * 1.8);
 
     return true;
   }
 
-  spawnPlanet(x, y, level, initial = false) {
-    const data = LEVELS[level];
+  spawnPlanet(x, y, level, initial = false, velocity = null) {
+    const data = PLANET_TIERS[level];
+    if (!data) throw new RangeError('Unknown planet tier: ' + level);
+
     const sprite = this.matter.add.image(x, y, 'cosmo-' + level, undefined, {
-      restitution: 0.22, friction: 0.025, frictionAir: 0.003, density: 0.0011,
+      restitution: GAME.physics.restitution,
+      friction: GAME.physics.friction,
+      frictionAir: GAME.physics.frictionAir,
+      density: GAME.physics.densityPerRadius * data.r,
       isStatic: initial,
     });
     sprite.setCircle(data.r);
     sprite.setDepth(5);
     sprite.level = level;
     sprite.merging = false;
+    sprite.consumed = false;
     if (initial) sprite.setStatic(false);
+    if (velocity) sprite.setVelocity(velocity.x, velocity.y);
     this.planets.set(sprite.body.id, sprite);
     return sprite;
   }
 
-  mergeCollision(bodyA, bodyB) {
-    const a = this.planets.get(bodyA.id);
-    const b = this.planets.get(bodyB.id);
-    if (!a || !b || a === b || a.level !== b.level || a.merging || b.merging || a.level >= LEVELS.length - 1) return;
-    a.merging = true;
-    b.merging = true;
-    const level = a.level + 1;
-    const x = (a.x + b.x) / 2;
-    const y = (a.y + b.y) / 2;
-    this.time.delayedCall(45, () => {
-      if (!a.active || !b.active) return;
-      this.planets.delete(a.body.id);
-      this.planets.delete(b.body.id);
-      a.destroy();
-      b.destroy();
-      const merged = this.spawnPlanet(x, y, level);
-      const now = this.time.now;
-      this.combo = now - this.lastMergeAt < 1600 ? this.combo + 1 : 1;
-      this.lastMergeAt = now;
-      const points = LEVELS[level].points * this.combo;
-      this.score += points;
-      this.scoreText.setText(this.score.toLocaleString());
-      this.playTone(640 + Math.min(level * 55, 380), 0.16, 'sine', 0.06);
-      if (this.score > this.best) {
-        this.best = this.score;
-        this.bestText.setText(this.best.toLocaleString());
-        try { window.localStorage.setItem('cosmo-best', String(this.best)); } catch { /* storage can be unavailable */ }
+  onPlanetMerged(x, y, level, mergedPlanet) {
+    this.mergeCount += 1;
+    const now = this.time.now;
+    this.combo = now - this.lastMergeAt < 1600 ? this.combo + 1 : 1;
+    this.lastMergeAt = now;
+
+    const points = PLANET_TIERS[level].points * this.combo;
+    this.score += points;
+    this.scoreText.setText(this.score.toLocaleString());
+    this.playTone(640 + Math.min(level * 55, 380), 0.16, 'sine', 0.06);
+
+    if (this.score > this.best) {
+      this.best = this.score;
+      this.bestText.setText(this.best.toLocaleString());
+      try {
+        window.localStorage.setItem('cosmo-best', String(this.best));
+      } catch {
+        // Storage may be blocked in embedded game portals.
       }
-      this.showFloatingText(x, y - LEVELS[level].r, this.combo > 1 ? 'COMBO x' + this.combo + '!' : '+' + points, this.combo > 1 ? '#ffd34d' : '#ffffff');
-      this.tweens.add({ targets: merged, scale: 1.12, duration: 120, yoyo: true, ease: 'Back.Out' });
+    }
+
+    const message = this.combo > 1 ? 'COMBO x' + this.combo + '!' : '+' + points;
+    this.showFloatingText(x, y - PLANET_TIERS[level].r, message, this.combo > 1 ? '#ffd34d' : '#ffffff');
+    this.tweens.add({
+      targets: mergedPlanet,
+      scale: 1.12,
+      duration: 120,
+      yoyo: true,
+      ease: 'Back.Out',
     });
+  }
+
+  onSupernova(x, y) {
+    this.supernovaCount += 1;
+    this.score += 500;
+    this.scoreText.setText(this.score.toLocaleString());
+    this.playTone(85, 0.48, 'sawtooth', 0.09);
+    this.cameras.main.flash(260, 255, 244, 224);
+    this.cameras.main.shake(620, 0.032);
+
+    if (this.score > this.best) {
+      this.best = this.score;
+      this.bestText.setText(this.best.toLocaleString());
+      try {
+        window.localStorage.setItem('cosmo-best', String(this.best));
+      } catch {
+        // Storage may be blocked in embedded game portals.
+      }
+    }
+
+    const rays = this.add.graphics().setDepth(24);
+    rays.lineStyle(5, 0xFFA6FF, 0.92);
+    for (let index = 0; index < 18; index += 1) {
+      const angle = (Math.PI * 2 * index) / 18;
+      rays.lineBetween(
+        x + Math.cos(angle) * 32,
+        y + Math.sin(angle) * 32,
+        x + Math.cos(angle) * 150,
+        y + Math.sin(angle) * 150,
+      );
+    }
+    const shockwave = this.add.circle(x, y, 26, 0xffffff, 0.08)
+      .setStrokeStyle(12, 0xE5A5FF, 0.95)
+      .setDepth(25);
+    const core = this.add.circle(x, y, 34, 0xFFF3D6, 0.95).setDepth(26);
+
+    this.tweens.add({
+      targets: [rays, shockwave, core],
+      scale: 4.5,
+      alpha: 0,
+      duration: 520,
+      ease: 'Cubic.Out',
+      onComplete: () => {
+        rays.destroy();
+        shockwave.destroy();
+        core.destroy();
+      },
+    });
+    this.showFloatingText(x, y - 150, 'SUPERNOVA +500', '#FFE9A8');
   }
 
   showFloatingText(x, y, value, color) {
@@ -557,6 +566,17 @@ export default class GameScene extends Phaser.Scene {
 
   update() {
     this.updateTicks += 1;
+
+    // Clamp the fastest bodies to protect collision stability at high energy.
+    for (const planet of this.planets.values()) {
+      if (!planet.active || !planet.body) continue;
+      const { x, y } = planet.body.velocity;
+      const speed = Math.hypot(x, y);
+      if (speed > GAME.physics.maxVelocity) {
+        const factor = GAME.physics.maxVelocity / speed;
+        planet.setVelocity(x * factor, y * factor);
+      }
+    }
 
     // Recover the drop lock from the scene clock and drain one buffered click
     // at a time. This keeps rapid taps responsive without flooding Matter.
