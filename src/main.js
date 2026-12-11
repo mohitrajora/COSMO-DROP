@@ -56,9 +56,21 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         aimX: scene?.aimX ?? null,
         dropping: scene?.dropping ?? false,
         paused: scene?.paused ?? false,
-        keyDownCount: scene?.keyDownCount ?? 0,
-        lastKeyCode: scene?.lastKeyCode ?? null,
+        muted: scene?.muted ?? false,
+        currentLevel: scene?.currentLevel ?? null,
+        nextLevel: scene?.nextLevel ?? null,
+        shakes: scene?.shakes ?? null,
+        vacuums: scene?.vacuums ?? null,
+        lastShakeAt: scene?.lastShakeAt ?? 0,
+        audioContextCreated: Boolean(scene?.audioContext),
+        firstVelocityX: planets[0]?.body?.velocity?.x ?? 0,
+        firstVelocityY: planets[0]?.body?.velocity?.y ?? 0,
       };
+    },
+    spawnMatchingPair() {
+      const scene = game.scene.getScene('GameScene');
+      scene.spawnPlanet(315, 900, 0, false);
+      scene.spawnPlanet(340, 900, 0, false);
     },
   };
 }
