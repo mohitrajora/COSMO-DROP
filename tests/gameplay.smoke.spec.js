@@ -143,6 +143,27 @@ test('matching planets merge, score increases and best score is saved', async ({
 });
 
 
+test('lower HUD shelf and evolution controls stay above the largest planet artwork', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  await page.evaluate(() => window.__COSMO_TEST__.spawnLargestPlanet());
+  const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+
+  expect(state.planetCount).toBe(1);
+  expect(state.planetLevels).toEqual([10]);
+  expect(state.planetDepths.every((depth) => depth < state.hudShelfDepth)).toBe(true);
+  expect(state.hudShelfDepth).toBeGreaterThan(7);
+  expect(state.hudShelfTop).toBe(1034);
+  expect(state.evolutionTitleDepth).toBeGreaterThan(state.hudShelfDepth);
+  expect(state.evolutionIconDepth).toBeGreaterThan(state.hudShelfDepth);
+  expect(state.evolutionNameDepth).toBeGreaterThan(state.hudShelfDepth);
+  expect(state.instructionDepth).toBeGreaterThan(state.hudShelfDepth);
+  expect(pageErrors).toEqual([]);
+});
+
 test('tier points, 1.2-second combo window and x5 multiplier cap are exact', async ({ page }) => {
   const canvas = page.locator('canvas');
   await enterGame(page, canvas);
