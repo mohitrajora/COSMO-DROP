@@ -215,6 +215,7 @@ export default class GameScene extends Phaser.Scene {
   bindControls() {
     const canvas = this.game.canvas;
     canvas.style.touchAction = 'none';
+    canvas.tabIndex = 0;
     this.isAiming = false;
     this.activePointerId = null;
 
@@ -267,6 +268,7 @@ export default class GameScene extends Phaser.Scene {
       if (point.y < 250 || point.y > BOX.bottom + 40) return;
 
       event.preventDefault();
+      canvas.focus({ preventScroll: true });
       this.isAiming = true;
       this.activePointerId = event.pointerId;
       try { canvas.setPointerCapture(event.pointerId); } catch { /* optional browser support */ }
@@ -305,6 +307,8 @@ export default class GameScene extends Phaser.Scene {
     window.addEventListener('blur', onWindowBlur);
 
     const onKeyDown = (event) => {
+      this.keyDownCount = (this.keyDownCount || 0) + 1;
+      this.lastKeyCode = event.code;
       const code = event.code;
       const isDropKey = code === 'Space' || code === 'ArrowDown' || code === 'Enter';
       const isPauseKey = code === 'Escape' || code === 'KeyP';
