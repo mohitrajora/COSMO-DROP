@@ -8,7 +8,7 @@ import { loadSave, saveBestScore, saveAudioSettings } from '../systems/Storage.j
 const W = 720;
 const H = 1280;
 const BOX = { left: 120, right: 600, top: 465, bottom: 1020 };
-const DANGER_Y = 440;
+const DANGER_Y = GAME.danger.lineY;
 const DROP_INTERVAL_MS = 420;
 const MAX_QUEUED_DROPS = 2;
 const MAX_PLANETS = 80;
@@ -40,6 +40,12 @@ export default class GameScene extends Phaser.Scene {
     this.dropCooldownUntil = 0;
     this.pendingDrops = [];
     this.updateTicks = 0;
+    this.gameplayClock = 0;
+    this.gameOver = false;
+    this.overflowingPlanetCount = 0;
+    this.dangerWarningActive = false;
+    this.longestOverflowMs = 0;
+    this.gameOverOverlay = null;
     this.paused = false;
     this.shakes = 1;
     this.vacuums = 1;
@@ -64,6 +70,30 @@ export default class GameScene extends Phaser.Scene {
     this.lastMergeAt = null;
     this.muted = this.saveData.muted;
     this.musicEnabled = this.saveData.musicEnabled;
+
+    // Reset all run-scoped state whenever Play Again restarts this scene.
+    this.planets = new Map();
+    this.pendingDrops = [];
+    this.dropping = false;
+    this.dropCooldownUntil = 0;
+    this.paused = false;
+    this.gameOver = false;
+    this.gameplayClock = 0;
+    this.overflowingPlanetCount = 0;
+    this.dangerWarningActive = false;
+    this.longestOverflowMs = 0;
+    this.gameOverOverlay = null;
+    this.pauseOverlay = null;
+    this.shakes = 1;
+    this.vacuums = 1;
+    this.mergeCount = 0;
+    this.supernovaCount = 0;
+    this.lastGeneratedTier = -1;
+    this.generatedTierStreak = 0;
+    this.currentLevel = this.randomNextLevel(-1);
+    this.nextLevel = this.randomNextLevel(this.currentLevel);
+    this.highestTierReached = 0;
+    this.scoreTween = null;
 
     this.cameras.main.setBackgroundColor('#101033');
     this.drawBackground();
@@ -124,10 +154,18 @@ export default class GameScene extends Phaser.Scene {
     this.add.rectangle(612, 735, 24, 555, 0x5965a6, 0.72).setDepth(7);
     this.add.rectangle(360, 1020, 528, 24, 0x5965a6, 0.72).setDepth(7);
     this.add.rectangle(360, DANGER_Y, 480, 2, 0x4f5ca8, 0.8).setDepth(2);
-    const danger = this.add.graphics().setDepth(8);
-    danger.lineStyle(2, 0xff536e, 1);
-    for (let x = BOX.left; x < BOX.right; x += 12) danger.lineBetween(x, 440, x + 6, 440);
-    this.add.text(598, 414, 'DANGER LINE', { fontSize: '15px', fontStyle: 'bold', color: '#ff6c83', letterSpacing: 3 }).setOrigin(1, 0);
+    this.dangerGraphics = this.add.graphics().setDepth(8);
+    this.dangerGraphics.lineStyle(2, 0xff536e, 1);
+    for (let x = BOX.left; x < BOX.right; x += 12) {
+      this.dangerGraphics.lineBetween(x, DANGER_Y, x + 6, DANGER_Y);
+    }
+    this.dangerLabel = this.add.text(598, DANGER_Y - 26, 'DANGER LINE', {
+      fontSize: '15px', fontStyle: 'bold', color: '#ff6c83', letterSpacing: 3,
+    }).setOrigin(1, 0).setDepth(9);
+    this.dangerWarningText = this.add.text(360, BOX.top + 24, 'TOO HIGH — DROP BELOW THE LINE', {
+      fontSize: '16px', fontStyle: 'bold', color: '#ff758c',
+      letterSpacing: 1.5, shadow: { color: '#ff345f', blur: 12, fill: true },
+    }).setOrigin(0.5).setDepth(11).setVisible(false);
     this.aimGuide = this.add.graphics().setDepth(6);
   }
 
@@ -225,6 +263,15 @@ export default class GameScene extends Phaser.Scene {
     };
 
     const handleUiTap = (event, point) => {
+      if (this.gameOver) {
+        event.preventDefault();
+        if (point.y >= 755 && point.y <= 840) {
+          if (point.x >= 100 && point.x <= 360) this.restartGame();
+          else if (point.x >= 370 && point.x <= 620) this.returnToMenu();
+        }
+        return true;
+      }
+
       // A tap while the pause overlay is visible resumes the simulation.
       if (this.paused) {
         event.preventDefault();
@@ -309,7 +356,15 @@ export default class GameScene extends Phaser.Scene {
       const isDropKey = code === 'Space' || code === 'ArrowDown' || code === 'Enter';
       const isPauseKey = code === 'Escape' || code === 'KeyP';
       const isMuteKey = code === 'KeyM';
-      if (isDropKey) event.preventDefault();
+      const isRestartKey = code === 'KeyR';
+      const isMenuKey = code === 'KeyM' || code === 'Escape';
+      if (isDropKey || this.gameOver) event.preventDefault();
+      if (this.gameOver) {
+        if (event.repeat) return;
+        if (isRestartKey || code === 'Enter' || code === 'Space') this.restartGame();
+        else if (isMenuKey) this.returnToMenu();
+        return;
+      }
       if (event.repeat && (isDropKey || isPauseKey || isMuteKey)) return;
       if (isPauseKey) { this.togglePause(); return; }
       if (isMuteKey) { this.toggleSound(); return; }
@@ -382,7 +437,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   dropPlanet(x) {
-    if (this.paused) return false;
+    if (this.paused || this.gameOver) return false;
 
     const minX = BOX.left + 35;
     const maxX = BOX.right - 35;
@@ -436,6 +491,8 @@ export default class GameScene extends Phaser.Scene {
     sprite.level = level;
     sprite.merging = false;
     sprite.consumed = false;
+    sprite.spawnedAt = this.gameplayClock;
+    sprite.dangerSince = null;
     if (initial) sprite.setStatic(false);
     if (velocity) sprite.setVelocity(velocity.x, velocity.y);
     this.planets.set(sprite.body.id, sprite);
@@ -584,7 +641,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   useShake() {
-    if (this.shakes < 1 || this.paused) return;
+    if (this.shakes < 1 || this.paused || this.gameOver) return;
     const active = [...this.planets.values()].filter((planet) => planet?.active && planet.body);
     if (active.length === 0) {
       this.showFloatingText(W / 2, 820, 'DROP PLANETS FIRST', '#8feaff');
@@ -607,7 +664,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   useVacuum() {
-    if (this.vacuums < 1 || this.paused) return;
+    if (this.vacuums < 1 || this.paused || this.gameOver) return;
     this.vacuums -= 1;
     this.vacuumCount.setText(String(this.vacuums));
     const candidates = [...this.planets.values()].filter((p) => p.active).sort((a, b) => a.level - b.level);
@@ -657,6 +714,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   togglePause() {
+    if (this.gameOver) return;
     this.paused = !this.paused;
     if (this.paused) this.matter.world.pause();
     else this.matter.world.resume();
@@ -680,6 +738,12 @@ export default class GameScene extends Phaser.Scene {
 
   update() {
     this.updateTicks += 1;
+    if (this.gameOver || this.paused) return;
+
+    this.gameplayClock += Math.max(0, Math.min(100, this.game.loop.delta || 16));
+    this.updateDangerState();
+
+    if (this.gameOver) return;
 
     if (this.scoreSystem.update(this.time.now)) {
       this.combo = 0;
@@ -704,9 +768,139 @@ export default class GameScene extends Phaser.Scene {
       this.dropping = false;
     }
 
-    if (!this.paused && !this.dropping && this.pendingDrops.length > 0) {
+    if (!this.paused && !this.gameOver && !this.dropping && this.pendingDrops.length > 0) {
       const nextX = this.pendingDrops.shift();
       this.dropPlanet(nextX);
     }
+  }
+
+  updateDangerState() {
+    if (this.gameOver || this.paused) return;
+
+    let activeOverflowCount = 0;
+    let longestOverflow = 0;
+    let planetToEndRun = null;
+
+    for (const planet of this.planets.values()) {
+      if (!planet?.active || !planet.body || planet.consumed) continue;
+
+      const radius = PLANET_TIERS[planet.level]?.r ?? 0;
+      const planetTop = planet.y - radius;
+      const isAboveDangerLine = planetTop < DANGER_Y;
+
+      if (!isAboveDangerLine) {
+        planet.dangerSince = null;
+        continue;
+      }
+
+      const age = this.gameplayClock - (planet.spawnedAt ?? this.gameplayClock);
+      if (age < GAME.danger.freshDropGraceMs) {
+        planet.dangerSince = null;
+        continue;
+      }
+
+      if (planet.dangerSince === null || planet.dangerSince === undefined) {
+        planet.dangerSince = this.gameplayClock;
+      }
+
+      const overflowMs = this.gameplayClock - planet.dangerSince;
+      activeOverflowCount += 1;
+      longestOverflow = Math.max(longestOverflow, overflowMs);
+
+      if (overflowMs >= GAME.danger.overflowDurationMs) {
+        planetToEndRun = planet;
+        break;
+      }
+    }
+
+    this.overflowingPlanetCount = activeOverflowCount;
+    this.longestOverflowMs = longestOverflow;
+    this.dangerWarningActive = activeOverflowCount > 0;
+
+    if (this.dangerWarningActive) {
+      const pulse = 0.42 + (0.58 * (0.5 + 0.5 * Math.sin(this.gameplayClock / 95)));
+      this.dangerGraphics?.setAlpha(pulse);
+      this.dangerLabel?.setAlpha(pulse);
+      this.dangerWarningText?.setVisible(true).setAlpha(pulse);
+    } else {
+      this.dangerGraphics?.setAlpha(1);
+      this.dangerLabel?.setAlpha(1);
+      this.dangerWarningText?.setVisible(false).setAlpha(1);
+    }
+
+    if (planetToEndRun) this.triggerGameOver(planetToEndRun);
+  }
+
+  triggerGameOver(planet) {
+    if (this.gameOver) return;
+
+    this.gameOver = true;
+    this.dropping = false;
+    this.pendingDrops.length = 0;
+    this.isAiming = false;
+    this.activePointerId = null;
+    this.preview?.setVisible(false);
+    this.aimGuide?.clear();
+    this.matter.world.pause();
+
+    this.scoreTween?.stop();
+    this.scoreTween = null;
+    this.displayedScore = this.score;
+    this.scoreText?.setText(this.score.toLocaleString());
+    this.comboText?.setVisible(false);
+
+    this.playTone(110, 0.34, 'sawtooth', 0.07);
+    this.cameras.main.shake(420, 0.018);
+
+    const overlay = this.add.container(360, 640).setDepth(140);
+    const shade = this.add.rectangle(0, 0, W, H, 0x030716, 0.88);
+    const panel = this.add.rectangle(0, 0, 540, 520, 0x171d49, 1)
+      .setStrokeStyle(3, 0x8d7cff, 0.95);
+    const topGlow = this.add.rectangle(0, -246, 460, 3, 0xff708d, 0.9);
+    const title = this.add.text(0, -176, 'GAME OVER', {
+      fontSize: '52px', fontStyle: 'bold', color: '#ffffff',
+      letterSpacing: 3, shadow: { color: '#ff5477', blur: 18, fill: true },
+    }).setOrigin(0.5);
+    const subtitle = this.add.text(0, -112, 'YOUR ORBIT HAS OVERFLOWED', {
+      fontSize: '18px', fontStyle: 'bold', color: '#ff9aaa', letterSpacing: 1.5,
+    }).setOrigin(0.5);
+    const scoreLabel = this.add.text(0, -40, 'FINAL SCORE', {
+      fontSize: '17px', fontStyle: 'bold', color: '#9eaddd', letterSpacing: 3,
+    }).setOrigin(0.5);
+    const scoreValue = this.add.text(0, 8, this.score.toLocaleString(), {
+      fontSize: '58px', fontStyle: 'bold', color: '#ffffff',
+    }).setOrigin(0.5);
+    const bestValue = this.add.text(0, 88, 'BEST  ' + this.best.toLocaleString(), {
+      fontSize: '23px', fontStyle: 'bold', color: '#ffd978', letterSpacing: 1.5,
+    }).setOrigin(0.5);
+
+    const restartButton = this.add.rectangle(-130, 170, 230, 76, 0x5543b5, 1)
+      .setStrokeStyle(2, 0xa897ff, 1);
+    const restartText = this.add.text(-130, 170, 'PLAY AGAIN', {
+      fontSize: '22px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 1,
+    }).setOrigin(0.5);
+    const menuButton = this.add.rectangle(130, 170, 230, 76, 0x283866, 1)
+      .setStrokeStyle(2, 0x7185c8, 1);
+    const menuText = this.add.text(130, 170, 'MAIN MENU', {
+      fontSize: '22px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 1,
+    }).setOrigin(0.5);
+    const hint = this.add.text(0, 235, 'ENTER  ·  PLAY AGAIN        ESC  ·  MENU', {
+      fontSize: '14px', fontStyle: 'bold', color: '#9ca9d6', letterSpacing: 1,
+    }).setOrigin(0.5);
+
+    overlay.add([shade, panel, topGlow, title, subtitle, scoreLabel, scoreValue, bestValue,
+      restartButton, restartText, menuButton, menuText, hint]);
+    this.gameOverOverlay = overlay;
+    this.gameOverPlanetId = planet?.body?.id ?? null;
+  }
+
+  restartGame() {
+    if (!this.gameOver) return;
+    this.scene.restart();
+  }
+
+  returnToMenu() {
+    if (!this.gameOver) return;
+    this.scene.start('MenuScene');
   }
 }
