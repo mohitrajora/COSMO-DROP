@@ -20,7 +20,16 @@ COSMO DROP is a portrait 720×1280 drop-and-merge space puzzle built with Phaser
 - Matter collision pairs are queued and consumed after the physics step; bodies are reserved immediately to prevent double merges.
 - Chain reactions are supported across subsequent physics steps.
 - Two Black Holes are consumed together and trigger a Supernova for +500 points.
-- Tier-specific collision values and velocity limits are centralized in `src/config.js`.
+
+### Milestone 4 — Scoring, HUD and save data
+- Merge score is based on the resulting tier's configured point value.
+- Combos start at x1, increase for merges within 1.2 seconds, and cap at x5.
+- Combo state resets after 1.2 seconds without a merge.
+- Score counts up smoothly; merge points and combo feedback float above the planets.
+- The evolution strip highlights the highest tier reached.
+- Structured local save stores best score, mute preference, music preference and tutorial-seen flag.
+- Existing `cosmo-best` records are migrated into the structured save without losing the high score.
+- Storage is guarded so restricted browser/iframe storage cannot crash gameplay.
 
 ## Run locally
 
@@ -45,7 +54,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The Playwright suite covers the existing input/gameplay controls plus all 11 tier textures, simultaneous merges, chain reactions, Black Hole Supernova, rapid clicks and mobile touch.
+The Playwright suite covers physics, mouse/touch/keyboard controls, rapid clicks, all 11 tier textures, simultaneous merges, chain reactions, Supernova, scoring and combo rules, HUD count-up, and save persistence.
 
 ## Deployment
 
