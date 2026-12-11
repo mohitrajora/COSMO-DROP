@@ -34,14 +34,18 @@ export default class GameScene extends Phaser.Scene {
     } catch {
       this.best = 0;
     }
-    this.nextLevel = Phaser.Math.Between(0, 4);
+    this.currentLevel = Phaser.Math.Between(0, 4);
+    this.nextLevel = this.randomNextLevel(this.currentLevel);
     this.dropping = false;
+    this.dropCooldownUntil = 0;
     this.paused = false;
     this.shakes = 1;
     this.vacuums = 1;
     this.combo = 0;
     this.lastMergeAt = 0;
     this.muted = false;
+    this.audioContext = null;
+    this.lastShakeAt = 0;
   }
 
   create() {
@@ -146,15 +150,12 @@ export default class GameScene extends Phaser.Scene {
   }
 
   createHeader() {
-    this.makeRoundButton(58, 54, 'Ⅱ', () => this.togglePause(), 27);
+    this.pauseButtonText = this.makeRoundButton(58, 54, 'Ⅱ', 27);
     this.add.text(360, 52, 'COSMO DROP', {
       fontFamily: 'Trebuchet MS, sans-serif', fontSize: '42px', fontStyle: 'bold',
       color: '#f7f8ff', letterSpacing: 4, shadow: { color: '#8794ff', blur: 18, fill: true },
     }).setOrigin(0.5);
-    this.makeRoundButton(662, 54, '◖))', () => {
-      this.muted = !this.muted;
-      this.sound.mute = this.muted;
-    }, 24);
+    this.soundButtonText = this.makeRoundButton(662, 54, '◖))', 24);
     this.add.text(56, 130, 'BEST', { fontSize: '20px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4 });
     this.bestText = this.add.text(56, 164, this.best.toLocaleString(), { fontSize: '34px', fontStyle: 'bold', color: '#ffd84d' });
     this.add.text(360, 115, 'SCORE', { fontSize: '20px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4 }).setOrigin(0.5);
@@ -191,8 +192,8 @@ export default class GameScene extends Phaser.Scene {
   }
 
   createPowerButtons() {
-    this.makePill(205, 1180, 'SHAKE', this.shakes, () => this.useShake());
-    this.makePill(515, 1180, 'VACUUM', this.vacuums, () => this.useVacuum());
+    this.makePill(205, 1180, 'SHAKE', this.shakes);
+    this.makePill(515, 1180, 'VACUUM', this.vacuums);
     this.add.text(360, 1250, 'DRAG TO AIM  ·  RELEASE TO DROP', {
       fontSize: '16px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 2,
     }).setOrigin(0.5);
@@ -200,17 +201,14 @@ export default class GameScene extends Phaser.Scene {
 
   createPreview() {
     this.aimX = 360;
-    this.preview = this.add.image(this.aimX, 300, 'cosmo-' + this.nextLevel).setDepth(10);
+    this.preview = this.add.image(this.aimX, 300, 'cosmo-' + this.currentLevel).setDepth(10);
     this.preview.setAlpha(0.95);
     this.updateAimGuide();
   }
 
   bindControls() {
-    // Use native Pointer Events on the actual Phaser canvas. This avoids
-    // ambiguity between CSS-scaled canvas coordinates and scene input coords.
     const canvas = this.game.canvas;
     canvas.style.touchAction = 'none';
-
     this.isAiming = false;
     this.activePointerId = null;
 
@@ -223,20 +221,49 @@ export default class GameScene extends Phaser.Scene {
       };
     };
 
+    const handleUiTap = (event, point) => {
+      // A tap while the pause overlay is visible resumes the simulation.
+      if (this.paused) {
+        event.preventDefault();
+        this.togglePause();
+        return true;
+      }
+
+      if (point.y <= 105 && point.x <= 110) {
+        event.preventDefault();
+        this.togglePause();
+        return true;
+      }
+      if (point.y <= 105 && point.x >= 610) {
+        event.preventDefault();
+        this.toggleSound();
+        return true;
+      }
+      if (point.y >= 1135 && point.y <= 1230 && point.x >= 70 && point.x <= 345) {
+        event.preventDefault();
+        this.useShake();
+        return true;
+      }
+      if (point.y >= 1135 && point.y <= 1230 && point.x >= 375 && point.x <= 650) {
+        event.preventDefault();
+        this.useVacuum();
+        return true;
+      }
+      return false;
+    };
+
     const onPointerDown = (event) => {
       if (event.pointerType === 'mouse' && event.button !== 0) return;
-      if (this.paused || this.dropping || this.activePointerId !== null) return;
+      if (this.activePointerId !== null) return;
       const point = toGamePoint(event);
+      if (handleUiTap(event, point)) return;
+      if (this.paused || this.dropping) return;
       if (point.y < 250 || point.y > BOX.bottom + 40) return;
 
       event.preventDefault();
       this.isAiming = true;
       this.activePointerId = event.pointerId;
-      try {
-        canvas.setPointerCapture(event.pointerId);
-      } catch {
-        // Pointer capture is not available in every embedded browser.
-      }
+      try { canvas.setPointerCapture(event.pointerId); } catch { /* optional browser support */ }
       this.setAimX(point.x);
     };
 
@@ -271,31 +298,17 @@ export default class GameScene extends Phaser.Scene {
     canvas.addEventListener('lostpointercapture', onLostCapture);
     window.addEventListener('blur', onWindowBlur);
 
-    // Native key events are used for consistent behaviour when the canvas is
-    // CSS-scaled, embedded, or running inside a mobile/desktop browser wrapper.
     const onKeyDown = (event) => {
-      this.keyDownCount += 1;
-      this.lastKeyCode = event.code;
       const code = event.code;
       const isDropKey = code === 'Space' || code === 'ArrowDown' || code === 'Enter';
       const isPauseKey = code === 'Escape' || code === 'KeyP';
       if (isDropKey) event.preventDefault();
-
       if (event.repeat && (isDropKey || isPauseKey)) return;
-
-      if (isPauseKey) {
-        this.togglePause();
-        return;
-      }
+      if (isPauseKey) { this.togglePause(); return; }
       if (this.paused) return;
-
-      if (code === 'ArrowLeft' || code === 'KeyA') {
-        this.setAimX(this.aimX - 24);
-      } else if (code === 'ArrowRight' || code === 'KeyD') {
-        this.setAimX(this.aimX + 24);
-      } else if (isDropKey) {
-        this.dropPlanet(this.aimX);
-      }
+      if (code === 'ArrowLeft' || code === 'KeyA') this.setAimX(this.aimX - 24);
+      else if (code === 'ArrowRight' || code === 'KeyD') this.setAimX(this.aimX + 24);
+      else if (isDropKey) this.dropPlanet(this.aimX);
     };
     window.addEventListener('keydown', onKeyDown);
 
@@ -307,6 +320,7 @@ export default class GameScene extends Phaser.Scene {
       canvas.removeEventListener('lostpointercapture', onLostCapture);
       window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('keydown', onKeyDown);
+      if (this.audioContext && this.audioContext.state !== 'closed') this.audioContext.close().catch(() => {});
     });
   }
 
@@ -327,20 +341,38 @@ export default class GameScene extends Phaser.Scene {
     for (let y = 305; y < 930; y += 12) this.aimGuide.lineBetween(this.aimX, y, this.aimX, y + 6);
   }
 
+  randomNextLevel(excludeLevel = -1) {
+    const choices = [0, 1, 2, 3, 4].filter((level) => level !== excludeLevel);
+    return Phaser.Utils.Array.GetRandom(choices);
+  }
+
   dropPlanet(x) {
-    if (this.dropping || this.paused) return;
-    this.spawnPlanet(x, 330, this.nextLevel, false);
+    if (this.paused || this.time.now < this.dropCooldownUntil) return false;
+
+    const levelToDrop = this.currentLevel;
+    const minX = BOX.left + 35;
+    const maxX = BOX.right - 35;
+    const safeX = Phaser.Math.Clamp(x, minX, maxX);
+    this.spawnPlanet(safeX, 330, levelToDrop, false);
+    this.playTone(430, 0.09, 'triangle', 0.055);
+
     this.dropping = true;
-    this.time.delayedCall(450, () => { this.dropping = false; });
-    this.nextLevel = Phaser.Math.Between(0, 4);
+    this.dropCooldownUntil = this.time.now + 480;
+
+    // Advance the queue: today's NEXT becomes the new current dropper.
+    this.currentLevel = this.nextLevel;
+    this.nextLevel = this.randomNextLevel(this.currentLevel);
+    this.preview.setTexture('cosmo-' + this.currentLevel);
     this.nextIcon.setTexture('cosmo-' + this.nextLevel);
-    this.preview.setTexture('cosmo-' + this.nextLevel);
+    this.preview.setDisplaySize(LEVELS[this.currentLevel].r * 1.8, LEVELS[this.currentLevel].r * 1.8);
+
+    return true;
   }
 
   spawnPlanet(x, y, level, initial = false) {
     const data = LEVELS[level];
     const sprite = this.matter.add.image(x, y, 'cosmo-' + level, undefined, {
-      restitution: 0.16, friction: 0.04, frictionAir: 0.008, density: 0.0012,
+      restitution: 0.22, friction: 0.025, frictionAir: 0.003, density: 0.0011,
       isStatic: initial,
     });
     sprite.setCircle(data.r);
@@ -374,6 +406,7 @@ export default class GameScene extends Phaser.Scene {
       const points = LEVELS[level].points * this.combo;
       this.score += points;
       this.scoreText.setText(this.score.toLocaleString());
+      this.playTone(640 + Math.min(level * 55, 380), 0.16, 'sine', 0.06);
       if (this.score > this.best) {
         this.best = this.score;
         this.bestText.setText(this.best.toLocaleString());
@@ -389,31 +422,43 @@ export default class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: t, y: y - 55, alpha: 0, duration: 850, onComplete: () => t.destroy() });
   }
 
-  makeRoundButton(x, y, label, callback, size) {
+  makeRoundButton(x, y, label, size) {
     const circle = this.add.circle(x, y, 26, 0x171d4a, 0.8).setStrokeStyle(2, 0x6578df, 1).setDepth(30);
     const text = this.add.text(x, y, label, { fontSize: size + 'px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5).setDepth(31);
-    const hit = this.add.circle(x, y, 31, 0xffffff, 0.001).setDepth(32).setInteractive({ useHandCursor: true });
-    hit.on('pointerdown', callback);
-    return { circle, text, hit };
+    return text;
   }
 
-  makePill(x, y, label, count, callback) {
+  makePill(x, y, label, count) {
     const bg = this.add.rectangle(x, y, 270, 76, 0x4434a0, 1).setStrokeStyle(2, 0x9079ff, 1).setDepth(20);
     bg.setRadius?.(38);
-    const text = this.add.text(x - 12, y, label, { fontSize: '26px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 2 }).setOrigin(0.5).setDepth(21);
-    const badge = this.add.circle(x + 68, y, 18, 0xffd64e).setDepth(21);
+    this.add.text(x - 12, y, label, { fontSize: '26px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 2 }).setOrigin(0.5).setDepth(21);
+    this.add.circle(x + 68, y, 18, 0xffd64e).setDepth(21);
     const number = this.add.text(x + 68, y, String(count), { fontSize: '20px', fontStyle: 'bold', color: '#28214c' }).setOrigin(0.5).setDepth(22);
-    const hit = this.add.rectangle(x, y, 270, 76, 0xffffff, 0.001).setDepth(23).setInteractive({ useHandCursor: true });
-    hit.on('pointerdown', callback);
     if (label === 'SHAKE') this.shakeCount = number;
     if (label === 'VACUUM') this.vacuumCount = number;
   }
 
   useShake() {
     if (this.shakes < 1 || this.paused) return;
+    const active = [...this.planets.values()].filter((planet) => planet?.active && planet.body);
+    if (active.length === 0) {
+      this.showFloatingText(W / 2, 820, 'DROP PLANETS FIRST', '#8feaff');
+      return;
+    }
+
     this.shakes -= 1;
     this.shakeCount.setText(String(this.shakes));
-    this.planets.forEach((p) => p.setVelocity(Phaser.Math.Between(-8, 8), Phaser.Math.Between(-10, -3)));
+    this.lastShakeAt = this.time.now;
+    this.cameras.main.shake(420, 0.012);
+    active.forEach((planet) => {
+      // setVelocity wakes sleeping Matter bodies and creates a clear burst.
+      planet.setVelocity(
+        Phaser.Math.Between(-11, 11),
+        Phaser.Math.Between(-14, -9),
+      );
+      planet.setAngularVelocity(Phaser.Math.FloatBetween(-0.16, 0.16));
+    });
+    this.playTone(190, 0.22, 'sawtooth', 0.055);
   }
 
   useVacuum() {
@@ -427,22 +472,66 @@ export default class GameScene extends Phaser.Scene {
     });
   }
 
+  toggleSound() {
+    this.muted = !this.muted;
+    this.soundButtonText?.setText(this.muted ? '×' : '◖))');
+    this.soundButtonText?.setColor(this.muted ? '#ff8b9e' : '#ffffff');
+    if (!this.muted) this.playTone(560, 0.1, 'sine', 0.045);
+  }
+
+  playTone(frequency, duration = 0.12, type = 'sine', volume = 0.05) {
+    if (this.muted) return;
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      if (!this.audioContext || this.audioContext.state === 'closed') {
+        this.audioContext = new AudioContextClass();
+      }
+      const context = this.audioContext;
+      if (context.state === 'suspended') context.resume().catch(() => {});
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      const now = context.currentTime;
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency, now);
+      oscillator.frequency.exponentialRampToValueAtTime(Math.max(65, frequency * 0.62), now + duration);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(volume, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(now);
+      oscillator.stop(now + duration + 0.02);
+    } catch {
+      // Audio is an enhancement; gameplay remains fully usable if unavailable.
+    }
+  }
+
   togglePause() {
     this.paused = !this.paused;
     if (this.paused) this.matter.world.pause();
     else this.matter.world.resume();
+
+    this.pauseButtonText?.setText(this.paused ? '▶' : 'Ⅱ');
     if (this.pauseOverlay) {
       this.pauseOverlay.destroy(true);
       this.pauseOverlay = null;
       return;
     }
+
     const group = this.add.container(360, 640).setDepth(100);
-    const shade = this.add.rectangle(0, 0, W, H, 0x050719, 0.78);
-    const panel = this.add.rectangle(0, 0, 440, 260, 0x25235f, 1).setStrokeStyle(2, 0x8d7cff);
-    const title = this.add.text(0, -55, 'PAUSED', { fontSize: '42px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5);
-    const resume = this.add.text(0, 40, 'TAP TO RESUME', { fontSize: '24px', fontStyle: 'bold', color: '#ffe06a' }).setOrigin(0.5);
-    group.add([shade, panel, title, resume]);
-    shade.setInteractive().on('pointerdown', () => this.togglePause());
+    const shade = this.add.rectangle(0, 0, W, H, 0x050719, 0.82);
+    const panel = this.add.rectangle(0, 0, 460, 270, 0x25235f, 1).setStrokeStyle(2, 0x8d7cff);
+    const title = this.add.text(0, -66, 'PAUSED', { fontSize: '42px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5);
+    const resume = this.add.text(0, 8, 'TAP ANYWHERE TO RESUME', { fontSize: '22px', fontStyle: 'bold', color: '#ffe06a' }).setOrigin(0.5);
+    const hint = this.add.text(0, 68, 'Your planets are safe here.', { fontSize: '18px', color: '#b7c2e8' }).setOrigin(0.5);
+    group.add([shade, panel, title, resume, hint]);
     this.pauseOverlay = group;
+  }}
+  update() {
+    // Time-based cooldown cannot remain latched if a delayed timer is lost.
+    if (this.dropping && this.time.now >= this.dropCooldownUntil) {
+      this.dropping = false;
+    }
   }
-}
+
