@@ -128,16 +128,14 @@ test('matching planets merge, score increases and best score is saved', async ({
   await enterGame(page, canvas);
 
   await page.evaluate(() => window.__COSMO_TEST__.spawnMatchingPair());
-  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(1, { timeout: 10000 });
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount), { timeout: 10000 }).toBe(1);
   const afterMerge = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   expect(afterMerge.score).toBeGreaterThan(0);
-  expect(Number(localStorageValue(afterMerge))).toBeGreaterThan(0);
+  expect(afterMerge.best).toBeGreaterThanOrEqual(afterMerge.score);
+  expect(await page.evaluate(() => Number(localStorage.getItem('cosmo-best') || 0))).toBeGreaterThan(0);
   expect(pageErrors).toEqual([]);
 });
 
-function localStorageValue(snapshot) {
-  return snapshot.best;
-}
 
 test('touch tap creates a planet on a phone-sized viewport', async ({ browser }) => {
   const context = await browser.newContext({
