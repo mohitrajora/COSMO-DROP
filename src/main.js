@@ -71,6 +71,16 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         evolutionIconDepth: scene?.evolutionIcons?.[0]?.depth ?? null,
         evolutionNameDepth: scene?.evolutionName?.depth ?? null,
         instructionDepth: scene?.instructionText?.depth ?? null,
+        gameplayClock: scene?.gameplayClock ?? 0,
+        gameOver: scene?.gameOver ?? false,
+        gameOverOverlayVisible: Boolean(scene?.gameOverOverlay?.active),
+        dangerWarningActive: scene?.dangerWarningActive ?? false,
+        overflowingPlanetCount: scene?.overflowingPlanetCount ?? 0,
+        longestOverflowMs: scene?.longestOverflowMs ?? 0,
+        dangerLineY: GAME.danger.lineY,
+        freshDropGraceMs: GAME.danger.freshDropGraceMs,
+        overflowDurationMs: GAME.danger.overflowDurationMs,
+        activeSceneKeys: game.scene.getScenes(true).map((activeScene) => activeScene.scene.key),
         saved: loadSave(),
         pendingDrops: scene?.pendingDrops?.length ?? 0,
         updateTicks: scene?.updateTicks ?? 0,
@@ -105,6 +115,27 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
     },
     setMusicEnabled(enabled) {
       return saveAudioSettings({ musicEnabled: Boolean(enabled) });
+    },
+    spawnOverflowPlanet() {
+      const scene = game.scene.getScene('GameScene');
+      const planet = scene.spawnPlanet(360, GAME.danger.lineY + 5, 0, false);
+      planet.setStatic(true);
+      return { id: planet.body.id, y: planet.y, spawnedAt: planet.spawnedAt };
+    },
+    advanceDangerClock(milliseconds) {
+      const scene = game.scene.getScene('GameScene');
+      if (!scene.paused && !scene.gameOver) {
+        scene.gameplayClock += Math.max(0, milliseconds);
+      }
+      scene.updateDangerState();
+      return {
+        gameplayClock: scene.gameplayClock,
+        gameOver: scene.gameOver,
+        dangerWarningActive: scene.dangerWarningActive,
+        overflowingPlanetCount: scene.overflowingPlanetCount,
+        longestOverflowMs: scene.longestOverflowMs,
+        gameOverOverlayVisible: Boolean(scene.gameOverOverlay?.active),
+      };
     },
     spawnLargestPlanet() {
       const scene = game.scene.getScene('GameScene');
