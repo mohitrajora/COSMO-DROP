@@ -93,7 +93,6 @@ export default class JuiceSystem {
       visual.setPosition(planet.x, planet.y);
       visual.setRotation(planet.rotation);
       visual.setAlpha(planet.alpha);
-      visual.setDepth(planet.depth + 0.01);
       if (planet.juiceAnimating) continue;
 
       const velocity = planet.body.velocity ?? { x: 0, y: 0 };
@@ -117,7 +116,7 @@ export default class JuiceSystem {
 
   onMerge(planet, x, y, level, color) {
     this.emitBurst(x, y, color, level);
-    this.emitRing(x, y, color);
+    this.emitRing(x, y, '#ffffff');
     const visual = planet?.juiceVisual;
     if (!visual?.active) return;
 
