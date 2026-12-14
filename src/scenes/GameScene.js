@@ -42,6 +42,8 @@ export default class GameScene extends Phaser.Scene {
     this.updateTicks = 0;
     this.gameplayClock = 0;
     this.gameOver = false;
+    this.newBestThisRun = false;
+    this.newBestBadge = null;
     this.overflowingPlanetCount = 0;
     this.dangerWarningActive = false;
     this.longestOverflowMs = 0;
@@ -283,12 +285,6 @@ export default class GameScene extends Phaser.Scene {
       }
 
       // A tap while the pause overlay is visible resumes the simulation.
-      if (this.paused) {
-        event.preventDefault();
-        this.togglePause();
-        return true;
-      }
-
       if (point.y <= 105 && point.x <= 110) {
         event.preventDefault();
         this.togglePause();
@@ -368,17 +364,22 @@ export default class GameScene extends Phaser.Scene {
       const isMuteKey = code === 'KeyM';
       const isRestartKey = code === 'KeyR';
       const isMenuKey = code === 'KeyM' || code === 'Escape';
-      if (isDropKey || this.gameOver) event.preventDefault();
+      if (isDropKey || this.gameOver || this.paused) event.preventDefault();
       if (this.gameOver) {
         if (event.repeat) return;
         if (isRestartKey || code === 'Enter' || code === 'Space') this.restartGame();
         else if (isMenuKey) this.returnToMenu();
         return;
       }
-      if (event.repeat && (isDropKey || isPauseKey || isMuteKey)) return;
+      if (event.repeat && (isDropKey || isPauseKey || isMuteKey || isRestartKey)) return;
+      if (this.paused) {
+        if (isPauseKey) this.togglePause();
+        else if (isRestartKey) this.restartGame();
+        else if (code === 'KeyM') this.returnToMenu();
+        return;
+      }
       if (isPauseKey) { this.togglePause(); return; }
       if (isMuteKey) { this.toggleSound(); return; }
-      if (this.paused) return;
       if (code === 'ArrowLeft' || code === 'KeyA') this.setAimX(this.aimX - 24);
       else if (code === 'ArrowRight' || code === 'KeyD') this.setAimX(this.aimX + 24);
       else if (isDropKey) this.dropPlanet(this.aimX);
@@ -516,6 +517,7 @@ export default class GameScene extends Phaser.Scene {
     this.animateScoreCountUp();
 
     if (award.newBest) {
+      this.newBestThisRun = true;
       this.bestText.setText(this.best.toLocaleString());
       this.saveData = saveBestScore(this.best);
     }
@@ -725,25 +727,58 @@ export default class GameScene extends Phaser.Scene {
 
   togglePause() {
     if (this.gameOver) return;
-    this.paused = !this.paused;
-    if (this.paused) this.matter.world.pause();
-    else this.matter.world.resume();
 
-    this.pauseButtonText?.setText(this.paused ? '▶' : 'Ⅱ');
-    if (this.pauseOverlay) {
-      this.pauseOverlay.destroy(true);
+    if (this.paused) {
+      this.paused = false;
+      this.matter.world.resume();
+      this.pauseButtonText?.setText('Ⅱ');
+      this.pauseOverlay?.destroy(true);
       this.pauseOverlay = null;
       return;
     }
 
-    const group = this.add.container(360, 640).setDepth(100);
-    const shade = this.add.rectangle(0, 0, W, H, 0x050719, 0.82);
-    const panel = this.add.rectangle(0, 0, 460, 270, 0x25235f, 1).setStrokeStyle(2, 0x8d7cff);
-    const title = this.add.text(0, -66, 'PAUSED', { fontSize: '42px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5);
-    const resume = this.add.text(0, 8, 'TAP ANYWHERE TO RESUME', { fontSize: '22px', fontStyle: 'bold', color: '#ffe06a' }).setOrigin(0.5);
-    const hint = this.add.text(0, 68, 'Your planets are safe here.', { fontSize: '18px', color: '#b7c2e8' }).setOrigin(0.5);
-    group.add([shade, panel, title, resume, hint]);
+    this.paused = true;
+    this.matter.world.pause();
+    this.pauseButtonText?.setText('▶');
+
+    const group = this.add.container(360, 640).setDepth(120);
+    const shade = this.add.rectangle(0, 0, W, H, 0x050719, 0.86)
+      .setInteractive();
+    shade.on('pointerdown', (_pointer, _localX, _localY, event) => {
+      event?.stopPropagation?.();
+    });
+    const panel = this.add.rectangle(0, 0, 480, 500, 0x25235f, 1)
+      .setStrokeStyle(2, 0x8d7cff);
+    const title = this.add.text(0, -172, 'PAUSED', {
+      fontSize: '46px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 2,
+    }).setOrigin(0.5);
+    const subtitle = this.add.text(0, -112, 'YOUR ORBIT IS ON HOLD', {
+      fontSize: '16px', fontStyle: 'bold', color: '#b7c2e8', letterSpacing: 1.5,
+    }).setOrigin(0.5);
+
+    const addPauseButton = (y, label, fill, action) => {
+      const button = this.add.rectangle(0, y, 330, 68, fill, 1)
+        .setStrokeStyle(2, 0xa9b4ff, 0.95)
+        .setInteractive({ useHandCursor: true });
+      const text = this.add.text(0, y, label, {
+        fontSize: '23px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 1.5,
+      }).setOrigin(0.5);
+      button.on('pointerdown', action);
+      group.add([button, text]);
+    };
+
+    addPauseButton(-48, 'RESUME', 0x5543b5, () => this.togglePause());
+    addPauseButton(48, 'RESTART', 0x344b8a, () => this.restartGame());
+    addPauseButton(144, 'MENU', 0x283866, () => this.returnToMenu());
+
+    const hint = this.add.text(0, 220, 'P / ESC  ·  RESUME     R  ·  RESTART', {
+      fontSize: '13px', fontStyle: 'bold', color: '#9ca9d6', letterSpacing: 0.7,
+    }).setOrigin(0.5);
+    group.add([shade, panel, title, subtitle, hint]);
+    // Add the buttons above the full-screen shade and panel.
     this.pauseOverlay = group;
+    group.sendToBack(shade);
+    group.sendToBack(panel);
   }
 
   update() {
@@ -807,6 +842,7 @@ export default class GameScene extends Phaser.Scene {
     if (this.gameOver || this.paused) return;
 
     let activeOverflowCount = 0;
+    let warningPlanetCount = 0;
     let longestOverflow = 0;
     let planetToEndRun = null;
 
@@ -816,15 +852,22 @@ export default class GameScene extends Phaser.Scene {
       const radius = PLANET_TIERS[planet.level]?.r ?? 0;
       const planetTop = planet.y - radius;
       const isAboveDangerLine = planetTop < DANGER_Y;
-
-      if (!isAboveDangerLine) {
-        planet.dangerSince = null;
-        continue;
-      }
-
       const age = this.gameplayClock - (planet.spawnedAt ?? this.gameplayClock);
-      if (age < GAME.danger.freshDropGraceMs) {
+      const speed = Math.hypot(
+        planet.body.velocity?.x ?? 0,
+        planet.body.velocity?.y ?? 0,
+      );
+
+      // Overflow must remain continuously true: leaving the line, still being
+      // in the grace period, or moving faster than the settling threshold
+      // resets this planet's timer and warning animation.
+      if (
+        !isAboveDangerLine
+        || age < GAME.danger.freshDropGraceMs
+        || speed >= GAME.danger.slowSpeedThreshold
+      ) {
         planet.dangerSince = null;
+        planet.setAlpha(1);
         continue;
       }
 
@@ -836,6 +879,16 @@ export default class GameScene extends Phaser.Scene {
       activeOverflowCount += 1;
       longestOverflow = Math.max(longestOverflow, overflowMs);
 
+      if (overflowMs >= GAME.danger.warningDelayMs) {
+        warningPlanetCount += 1;
+        const blinkOn = Math.floor(
+          this.gameplayClock / GAME.danger.warningBlinkIntervalMs,
+        ) % 2 === 0;
+        planet.setAlpha(blinkOn ? 0.28 : 1);
+      } else {
+        planet.setAlpha(1);
+      }
+
       if (overflowMs >= GAME.danger.overflowDurationMs) {
         planetToEndRun = planet;
         break;
@@ -844,10 +897,11 @@ export default class GameScene extends Phaser.Scene {
 
     this.overflowingPlanetCount = activeOverflowCount;
     this.longestOverflowMs = longestOverflow;
-    this.dangerWarningActive = activeOverflowCount > 0;
+    this.dangerWarningActive = warningPlanetCount > 0;
 
     if (this.dangerWarningActive) {
-      const pulse = 0.42 + (0.58 * (0.5 + 0.5 * Math.sin(this.gameplayClock / 95)));
+      const phase = (this.gameplayClock / GAME.danger.warningPulsePeriodMs) * Math.PI * 2;
+      const pulse = 0.38 + (0.62 * (0.5 + 0.5 * Math.sin(phase)));
       this.dangerGraphics?.setAlpha(pulse);
       this.dangerLabel?.setAlpha(pulse);
       this.dangerWarningText?.setVisible(true).setAlpha(pulse);
@@ -902,55 +956,55 @@ export default class GameScene extends Phaser.Scene {
     const bestValue = this.add.text(0, 88, 'BEST  ' + this.best.toLocaleString(), {
       fontSize: '23px', fontStyle: 'bold', color: '#ffd978', letterSpacing: 1.5,
     }).setOrigin(0.5);
+    const newBestBadge = this.newBestThisRun
+      ? this.add.rectangle(0, 128, 154, 34, 0x8a5c20, 1).setStrokeStyle(1, 0xffdf83, 1)
+      : null;
+    const newBestText = this.newBestThisRun
+      ? this.add.text(0, 128, 'NEW BEST!', {
+        fontSize: '17px', fontStyle: 'bold', color: '#fff1b8', letterSpacing: 1.5,
+      }).setOrigin(0.5)
+      : null;
+    this.newBestBadge = newBestText;
 
-    const restartButton = this.add.rectangle(-130, 170, 230, 76, 0x5543b5, 1)
+    const restartButton = this.add.rectangle(-130, 188, 230, 76, 0x5543b5, 1)
       .setStrokeStyle(2, 0xa897ff, 1)
       .setInteractive({ useHandCursor: true });
     restartButton.on('pointerdown', () => this.restartGame());
     restartButton.on('pointerover', () => restartButton.setFillStyle(0x6651cc, 1));
     restartButton.on('pointerout', () => restartButton.setFillStyle(0x5543b5, 1));
-    const restartText = this.add.text(-130, 170, 'PLAY AGAIN', {
+    const restartText = this.add.text(-130, 188, 'PLAY AGAIN', {
       fontSize: '22px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 1,
     }).setOrigin(0.5).setDepth(1);
-    const menuButton = this.add.rectangle(130, 170, 230, 76, 0x283866, 1)
+    const menuButton = this.add.rectangle(130, 188, 230, 76, 0x283866, 1)
       .setStrokeStyle(2, 0x7185c8, 1)
       .setInteractive({ useHandCursor: true });
     menuButton.on('pointerdown', () => this.returnToMenu());
     menuButton.on('pointerover', () => menuButton.setFillStyle(0x344b8a, 1));
     menuButton.on('pointerout', () => menuButton.setFillStyle(0x283866, 1));
-    const menuText = this.add.text(130, 170, 'MAIN MENU', {
+    const menuText = this.add.text(130, 188, 'MAIN MENU', {
       fontSize: '22px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 1,
     }).setOrigin(0.5).setDepth(1);
-    const hint = this.add.text(0, 235, 'ENTER  ·  PLAY AGAIN        ESC  ·  MENU', {
+    const hint = this.add.text(0, 246, 'ENTER  ·  PLAY AGAIN        ESC  ·  MENU', {
       fontSize: '14px', fontStyle: 'bold', color: '#9ca9d6', letterSpacing: 1,
     }).setOrigin(0.5);
 
     overlay.add([shade, panel, topGlow, title, subtitle, scoreLabel, scoreValue, bestValue,
+      ...(newBestBadge ? [newBestBadge, newBestText] : []),
       restartButton, restartText, menuButton, menuText, hint]);
-    overlay.setSize(540, 520);
-    overlay.setInteractive(
-      new Phaser.Geom.Rectangle(-270, -260, 540, 520),
-      Phaser.Geom.Rectangle.Contains,
-    );
-    overlay.on('pointerdown', (pointer) => {
-      // Pointer coordinates are game-space coordinates. Only activate the
-      // two button row; taps elsewhere simply leave the result screen open.
-      if (pointer.y < 770 || pointer.y > 850) return;
-      if (pointer.x < 360) this.restartGame();
-      else this.returnToMenu();
-    });
+    // Keep hit testing on the two actual buttons. A full-screen interactive
+    // parent can steal pointer events from nested Phaser button objects.
     this.gameOverOverlay = overlay;
     this.gameOverPlanetId = planet?.body?.id ?? null;
   }
 
   restartGame() {
-    if (!this.gameOver || this.restartRequested || this.pendingSceneAction) return;
+    if ((!this.gameOver && !this.paused) || this.restartRequested || this.pendingSceneAction) return;
     this.restartRequested = true;
     this.pendingSceneAction = 'restart';
   }
 
   returnToMenu() {
-    if (!this.gameOver || this.menuRequested || this.pendingSceneAction) return;
+    if ((!this.gameOver && !this.paused) || this.menuRequested || this.pendingSceneAction) return;
     this.menuRequested = true;
     this.pendingSceneAction = 'menu';
   }
