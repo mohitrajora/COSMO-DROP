@@ -113,10 +113,11 @@ export default class AudioSystem {
     if (!this.masterGain || !this.context) return;
     const now = this.context.currentTime;
     this.masterGain.gain.cancelScheduledValues(now);
-    this.masterGain.gain.setTargetAtTime(
+    // Mute/unmute is an explicit user control, so apply it immediately rather
+    // than leaving a short audible tail during the mute transition.
+    this.masterGain.gain.setValueAtTime(
       this.muted ? 0 : GAME.audio.masterVolume,
       now,
-      GAME.audio.gainRampSeconds,
     );
   }
 
