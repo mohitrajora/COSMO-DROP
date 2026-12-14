@@ -398,6 +398,8 @@ test('save data keeps best score, mute, music preference and tutorial-seen flag'
   let saved = await page.evaluate(() => window.__COSMO_TEST__.snapshot().saved);
   expect(saved.tutorialSeen).toBe(true);
   expect(saved.bestScore).toBe(0);
+  expect(saved.bestTier).toBe(0);
+  expect((await page.evaluate(() => window.__COSMO_TEST__.snapshot())).firstRunHintVisible).toBe(true);
   expect(saved.muted).toBe(false);
   expect(saved.musicEnabled).toBe(false);
 
@@ -415,6 +417,33 @@ test('save data keeps best score, mute, music preference and tutorial-seen flag'
   expect(saved.muted).toBe(true);
   expect(saved.musicEnabled).toBe(true);
   expect(saved.tutorialSeen).toBe(true);
+  expect((await page.evaluate(() => window.__COSMO_TEST__.snapshot())).firstRunHintVisible).toBe(false);
+});
+
+test('spawn weights ramp with score and best planet milestone persists', async ({ page }) => {
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  let state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.spawnTierWeights).toEqual([34, 28, 20, 12, 6]);
+
+  await page.evaluate(() => window.__COSMO_TEST__.awardTestPoints(5000));
+  state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.spawnTierWeights).toEqual([24, 24, 22, 18, 12]);
+
+  await page.evaluate(() => window.__COSMO_TEST__.spawnMatchingTierPair(5));
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().highestTierReached)).toBe(6);
+  const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('cosmo-save-v1')));
+  expect(saved.bestTier).toBe(6);
+
+  await page.reload();
+  await expect.poll(() => page.evaluate(
+    () => window.__COSMO_TEST__?.snapshot()?.activeSceneKeys?.includes('MenuScene'),
+  )).toBe(true);
+  const menuState = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(menuState.menuBestPlanetText).toContain('SATURN');
+  expect(menuState.menuNextGoalText).toContain('SUN');
+  expect(menuState.saved.bestTier).toBe(6);
 });
 
 test('all 11 procedural planet tier textures are generated with the requested progression', async ({ page }) => {
