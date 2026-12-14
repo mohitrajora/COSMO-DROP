@@ -26,6 +26,10 @@ export const GAME = {
   danger: {
     lineY: 440,
     freshDropGraceMs: 1500,
+    slowSpeedThreshold: 1.5,
+    warningDelayMs: 1000,
+    warningBlinkIntervalMs: 180,
+    warningPulsePeriodMs: 190,
     overflowDurationMs: 2500,
   },
   backgroundStars: {
