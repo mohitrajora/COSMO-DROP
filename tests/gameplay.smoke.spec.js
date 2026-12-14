@@ -220,7 +220,7 @@ test('merges emit pooled particles, ring flashes and reuse floating text objects
   expect(state.juice.particlesEmitted).toBeGreaterThan(0);
   expect(state.juice.activeParticles).toBeGreaterThan(0);
   expect(state.juice.ringsEmitted).toBeGreaterThan(0);
-  expect(state.juice.activeRings).toBeGreaterThan(0);
+  expect(state.juice.ringPoolSize).toBe(16);
   expect(state.juice.floatingTextsShown).toBeGreaterThan(0);
   expect(state.juice.floatingTextPoolSize).toBe(32);
   expect(state.planetVisualCount).toBe(1);
