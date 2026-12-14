@@ -92,6 +92,24 @@ try {
     throw new Error('The root index.html does not reference a relative JavaScript bundle.');
   }
 
+  // Browser game bundles must not retain npm-style bare imports such as
+  // "phaser". CrazyGames serves the ZIP as static files and does not resolve
+  // package names through Node.js or a bundler at runtime.
+  const bareImportPattern = /\\b(?:from\\s*|import\\s*\\()\\s*(['"])(?![./]|https?:\\/\\/|data:)[^'"]+\\1/g;
+  const unresolvedBareImports = [];
+  for (const script of scripts) {
+    const source = await readFile(script.path, 'utf8');
+    if (bareImportPattern.test(source)) unresolvedBareImports.push(script.relativePath);
+    bareImportPattern.lastIndex = 0;
+  }
+  if (unresolvedBareImports.length > 0) {
+    throw new Error(
+      'Browser bundles contain unresolved bare module imports: '
+      + unresolvedBareImports.join(', ')
+      + '. Rebuild with dependencies bundled for the browser.',
+    );
+  }
+
   const jsBytes = scripts.reduce((sum, file) => sum + file.bytes, 0);
   console.log('[release-qa] PASS: dist/index.html exists at archive root.');
   console.log('[release-qa] PASS: all HTML asset references are relative.');
