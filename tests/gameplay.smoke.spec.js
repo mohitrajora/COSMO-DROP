@@ -433,6 +433,7 @@ test('fast balls do not count as overflow and continuous slow overflow resets af
   expect(state.longestOverflowMs).toBe(0);
 
   await page.evaluate(() => window.__COSMO_TEST__.setOverflowPlanetSpeed(0));
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(0));
   state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(600));
   expect(state.gameOver).toBe(false);
   expect(state.longestOverflowMs).toBe(600);
@@ -444,6 +445,7 @@ test('fast balls do not count as overflow and continuous slow overflow resets af
   expect(state.dangerWarningActive).toBe(false);
 
   await page.evaluate(() => window.__COSMO_TEST__.setOverflowPlanetSpeed(0));
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(0));
   state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(2499));
   expect(state.gameOver).toBe(false);
   expect(state.longestOverflowMs).toBe(2499);
