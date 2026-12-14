@@ -29,6 +29,51 @@ async function enterGame(page, canvas, useTouch = false) {
   ).toBe(true);
 }
 
+async function installCrazyGamesStub(page, { muteAudio = false } = {}) {
+  await page.addInitScript((settings) => {
+    const mock = {
+      calls: [],
+      ads: [],
+      dataStore: {},
+      settingsListener: null,
+    };
+    window.__CRAZY_GAMES_MOCK__ = mock;
+    window.CrazyGames = {
+      SDK: {
+        environment: 'local',
+        init: async () => { mock.calls.push('init'); },
+        game: {
+          settings: { muteAudio: Boolean(settings.muteAudio) },
+          loadingStart: () => mock.calls.push('loadingStart'),
+          loadingStop: () => mock.calls.push('loadingStop'),
+          gameplayStart: () => mock.calls.push('gameplayStart'),
+          gameplayStop: () => mock.calls.push('gameplayStop'),
+          happytime: () => mock.calls.push('happytime'),
+          addSettingsChangeListener: (listener) => { mock.settingsListener = listener; },
+        },
+        data: {
+          getItem: (key) => Object.prototype.hasOwnProperty.call(mock.dataStore, key)
+            ? mock.dataStore[key] : null,
+          setItem: (key, value) => { mock.dataStore[key] = String(value); },
+          removeItem: (key) => { delete mock.dataStore[key]; },
+        },
+        ad: {
+          requestAd: (type, callbacks) => {
+            mock.calls.push('ad:' + type);
+            mock.ads.push({ type, callbacks });
+          },
+        },
+      },
+    };
+  }, { muteAudio });
+}
+
+async function enterCrazyGamesGame(page, canvas, settings = {}) {
+  await installCrazyGamesStub(page, settings);
+  await enterGame(page, canvas);
+}
+
+
 test('music can be toggled independently from SFX mute and audio suspends for ads', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -797,4 +842,155 @@ test('SHAKE uses the 1 keyboard shortcut and empty power-up buttons are visibly 
   powerUps = await page.evaluate(() => window.__COSMO_TEST__.snapshot().powerUps);
   expect(powerUps.shakes).toBe(0);
   expect(pageErrors).toEqual([]);
+});
+
+
+test('CrazyGames SDK initializes, reports lifecycle events, saves through Data Module and enforces portal mute', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterCrazyGamesGame(page, canvas);
+
+  let state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.crazyGames.ready).toBe(true);
+  expect(state.crazyGames.environment).toBe('local');
+  expect(state.crazyGames.loadingStarted).toBe(true);
+  expect(state.crazyGames.loadingStopped).toBe(true);
+  expect(state.crazyGames.gameplayActive).toBe(true);
+
+  await page.evaluate(() => window.__COSMO_TEST__.awardTestPoints(10));
+  const saved = await page.evaluate(() => JSON.parse(
+    window.__CRAZY_GAMES_MOCK__.dataStore['cosmo-save-v1'],
+  ));
+  expect(saved.bestScore).toBe(10);
+  expect(await page.evaluate(() => window.__CRAZY_GAMES_MOCK__.calls.filter((item) => item === 'happytime').length)).toBe(1);
+
+  await page.evaluate(() => window.__COSMO_TEST__.notifySDKMute(true));
+  state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.audio.platformMuted).toBe(true);
+  expect(state.audio.effectiveMuted).toBe(true);
+  expect(state.audio.masterGain).toBe(0);
+
+  await page.evaluate(() => window.__COSMO_TEST__.notifySDKMute(false));
+  state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.audio.platformMuted).toBe(false);
+  expect(state.audio.effectiveMuted).toBe(false);
+  expect(state.audio.masterGain).toBeGreaterThan(0);
+
+  await page.evaluate(() => window.__COSMO_TEST__.spawnSupernovaPair());
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().supernovaCount)).toBe(1);
+  expect(await page.evaluate(() => window.__CRAZY_GAMES_MOCK__.calls.filter((item) => item === 'happytime').length)).toBe(3);
+
+  await tapGamePoint(page, canvas, 58, 54);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(true);
+  expect(await page.evaluate(() => window.__CRAZY_GAMES_MOCK__.calls.filter((item) => item === 'gameplayStop').length)).toBe(1);
+  await tapGamePoint(page, canvas, 360, 592);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(false);
+  expect(await page.evaluate(() => window.__CRAZY_GAMES_MOCK__.calls.filter((item) => item === 'gameplayStart').length)).toBe(2);
+  expect(pageErrors).toEqual([]);
+});
+
+test('Play Again requests a midgame ad only after Game Over and resumes even when the ad errors', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterCrazyGamesGame(page, canvas);
+
+  await page.evaluate(() => window.__COSMO_TEST__.spawnOverflowPlanet());
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1500));
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(2500));
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().gameOver)).toBe(true);
+
+  await tapGamePoint(page, canvas, 230, 810);
+  await expect.poll(() => page.evaluate(() => window.__CRAZY_GAMES_MOCK__.ads.length)).toBe(1);
+  expect(await page.evaluate(() => window.__CRAZY_GAMES_MOCK__.ads[0].type)).toBe('midgame');
+
+  await page.evaluate(() => window.__CRAZY_GAMES_MOCK__.ads[0].callbacks.adStarted());
+  let audio = await page.evaluate(() => window.__COSMO_TEST__.snapshot().audio);
+  expect(audio.adPlaying).toBe(true);
+  expect(audio.environmentPaused).toBe(true);
+
+  await page.evaluate(() => window.__CRAZY_GAMES_MOCK__.ads[0].callbacks.adError({ code: 'unfilled' }));
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().gameOver)).toBe(false);
+  const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  audio = state.audio;
+  expect(audio.adPlaying).toBe(false);
+  expect(state.crazyGames.gameplayActive).toBe(true);
+  expect(pageErrors).toEqual([]);
+});
+
+test('a completed midgame ad resumes a clean new run', async ({ page }) => {
+  const canvas = page.locator('canvas');
+  await enterCrazyGamesGame(page, canvas);
+
+  await page.evaluate(() => window.__COSMO_TEST__.spawnOverflowPlanet());
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1500));
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(2500));
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().gameOver)).toBe(true);
+
+  await tapGamePoint(page, canvas, 230, 810);
+  await expect.poll(() => page.evaluate(() => window.__CRAZY_GAMES_MOCK__.ads.length)).toBe(1);
+  await page.evaluate(() => window.__CRAZY_GAMES_MOCK__.ads[0].callbacks.adStarted());
+  await page.evaluate(() => window.__CRAZY_GAMES_MOCK__.ads[0].callbacks.adFinished());
+
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().gameOver)).toBe(false);
+  const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.planetCount).toBe(0);
+  expect(state.score).toBe(0);
+  expect(state.audio.adPlaying).toBe(false);
+  expect(state.crazyGames.gameplayActive).toBe(true);
+});
+
+test('rewarded revive removes the top two rows only after adFinished', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterCrazyGamesGame(page, canvas);
+
+  await page.evaluate(() => window.__COSMO_TEST__.spawnReviveTestStack());
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1500));
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(2500));
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().gameOver)).toBe(true);
+  expect((await page.evaluate(() => window.__COSMO_TEST__.snapshot())).planetCount).toBe(7);
+
+  await tapGamePoint(page, canvas, 360, 765);
+  await expect.poll(() => page.evaluate(() => window.__CRAZY_GAMES_MOCK__.ads.length)).toBe(1);
+  expect(await page.evaluate(() => window.__CRAZY_GAMES_MOCK__.ads[0].type)).toBe('rewarded');
+
+  await page.evaluate(() => window.__CRAZY_GAMES_MOCK__.ads[0].callbacks.adStarted());
+  expect((await page.evaluate(() => window.__COSMO_TEST__.snapshot())).audio.adPlaying).toBe(true);
+  expect((await page.evaluate(() => window.__COSMO_TEST__.snapshot())).gameOver).toBe(true);
+
+  await page.evaluate(() => window.__CRAZY_GAMES_MOCK__.ads[0].callbacks.adFinished());
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().gameOver)).toBe(false);
+  const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.planetCount).toBe(1);
+  expect(state.score).toBe(0);
+  expect(state.reviveUsedThisRun).toBe(true);
+  expect(state.reviveAttemptedThisRun).toBe(true);
+  expect(state.audio.adPlaying).toBe(false);
+  expect(state.crazyGames.gameplayActive).toBe(true);
+  expect(pageErrors).toEqual([]);
+});
+
+test('a failed rewarded ad never grants revive or removes planets', async ({ page }) => {
+  const canvas = page.locator('canvas');
+  await enterCrazyGamesGame(page, canvas);
+
+  await page.evaluate(() => window.__COSMO_TEST__.spawnReviveTestStack());
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1500));
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(2500));
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().gameOver)).toBe(true);
+
+  await tapGamePoint(page, canvas, 360, 765);
+  await expect.poll(() => page.evaluate(() => window.__CRAZY_GAMES_MOCK__.ads.length)).toBe(1);
+  await page.evaluate(() => window.__CRAZY_GAMES_MOCK__.ads[0].callbacks.adError({ code: 'unfilled' }));
+
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().rewardedAdPending)).toBe(false);
+  const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.gameOver).toBe(true);
+  expect(state.planetCount).toBe(7);
+  expect(state.reviveAttemptedThisRun).toBe(true);
+  expect(state.reviveUsedThisRun).toBe(false);
+  expect(state.audio.adPlaying).toBe(false);
 });
