@@ -1119,21 +1119,14 @@ export default class GameScene extends Phaser.Scene {
       // Use Matter's actual collision AABB. The solver can leave a small
       // resting gap above the floor, especially for the larger circular tiers.
       const bottomGap = floorTop - bounds.max.y;
-      const restingSpeed = planet.body.isSleeping
-        ? 0
-        : Math.hypot(
-          planet.body.velocity?.x ?? 0,
-          planet.body.velocity?.y ?? 0,
-        );
-
-      // A planet can settle a few pixels above the exact contact plane.
-      // Keep the detection window broad enough for solver tolerance, but only
-      // accept a settled body close to the floor and mark its first landing once.
+      // Matter resolves the collision before this scene update. Detect against
+      // its final AABB rather than a velocity threshold: a resting body can
+      // jitter slightly while the solver settles, making a strict speed gate
+      // miss the first-contact event entirely.
       if (
         !overlapsFloorX
         || bottomGap > GAME.juice.floorContactGapPx
         || bottomGap < -12
-        || restingSpeed > GAME.juice.floorContactMaxSpeed
       ) continue;
 
       planet.floorContacted = true;

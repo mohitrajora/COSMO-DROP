@@ -79,8 +79,7 @@ export const GAME = {
     supernovaHitStopMs: 60,
     floorDustMinParticles: 4,
     floorDustMaxParticles: 8,
-    floorContactMaxSpeed: 1.8,
-    floorContactGapPx: 28,
+    floorContactGapPx: 8,
   },
   audio: {
     masterVolume: 0.82,
