@@ -136,32 +136,9 @@ export default class GameScene extends Phaser.Scene {
     this.createPreview();
     this.bindControls();
     this.mergeSystem = new MergeSystem(this);
-    this.handleFloorCollision = (event) => {
-      for (const pair of event.pairs ?? []) {
-        let body = null;
-        if (pair.bodyA === this.floorBody) body = pair.bodyB;
-        else if (pair.bodyB === this.floorBody) body = pair.bodyA;
-        if (!body) continue;
-
-        const planet = this.planets.get(body.id);
-        if (!planet?.active || planet.floorContacted) continue;
-        planet.floorContacted = true;
-        this.floorContactCount += 1;
-        this.juice?.onFloorContact(planet);
-        const tierIndex = Math.max(0, planet.level);
-        this.playTone(
-          118 + (tierIndex * 16),
-          0.075 + (tierIndex * 0.004),
-          'triangle',
-          0.025 + (tierIndex * 0.0025),
-        );
-      }
-    };
-    this.matter.world.on('collisionstart', this.handleFloorCollision);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.mergeSystem?.clear();
       this.juice?.clear();
-      this.matter?.world?.off?.('collisionstart', this.handleFloorCollision);
     });
     this.isReady = true;
   }
@@ -991,6 +968,7 @@ export default class GameScene extends Phaser.Scene {
     }
     this.updateStarField(frameDelta);
     this.juice?.update(frameDelta);
+    this.updateFloorContacts();
     this.updateDangerState();
 
     if (this.gameOver) return;
@@ -1021,6 +999,32 @@ export default class GameScene extends Phaser.Scene {
     if (!this.paused && !this.gameOver && !this.dropping && this.pendingDrops.length > 0) {
       const nextX = this.pendingDrops.shift();
       this.dropPlanet(nextX);
+    }
+  }
+
+  updateFloorContacts() {
+    const floor = this.floorBody?.bounds;
+    if (!floor) return;
+
+    for (const planet of this.planets.values()) {
+      if (!planet?.active || !planet.body || planet.floorContacted) continue;
+      const bounds = planet.body.bounds;
+      const overlapsFloorX = bounds.max.x > floor.min.x && bounds.min.x < floor.max.x;
+      if (!overlapsFloorX || bounds.max.y < floor.min.y - 2) continue;
+
+      // Use current Matter bounds rather than collision-pair identity. This
+      // guarantees one floor thud/dust puff even when Matter reports a part
+      // body instead of the parent body in its collision event.
+      planet.floorContacted = true;
+      this.floorContactCount += 1;
+      this.juice?.onFloorContact(planet);
+      const tierIndex = Math.max(0, planet.level);
+      this.playTone(
+        118 + (tierIndex * 16),
+        0.075 + (tierIndex * 0.004),
+        'triangle',
+        0.025 + (tierIndex * 0.0025),
+      );
     }
   }
 
