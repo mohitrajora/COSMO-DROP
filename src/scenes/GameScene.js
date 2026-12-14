@@ -887,13 +887,17 @@ export default class GameScene extends Phaser.Scene {
       const planetTop = planet.y - radius;
       const isAboveDangerLine = planetTop < DANGER_Y;
       const age = this.gameplayClock - (planet.spawnedAt ?? this.gameplayClock);
+      // Matter can leave non-zero velocity values on sleeping bodies.
+      // A sleeping body is settled, so it must continue its overflow timer.
       const speed = this.testDangerClockOverride
         && Number.isFinite(this.testDangerSpeedOverride)
         ? Math.abs(this.testDangerSpeedOverride)
-        : Math.hypot(
-          planet.body.velocity?.x ?? 0,
-          planet.body.velocity?.y ?? 0,
-        );
+        : (planet.body.isSleeping
+          ? 0
+          : Math.hypot(
+            planet.body.velocity?.x ?? 0,
+            planet.body.velocity?.y ?? 0,
+          ));
 
       // Overflow must remain continuously true: leaving the line, still being
       // in the grace period, or moving faster than the settling threshold
