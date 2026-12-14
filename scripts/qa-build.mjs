@@ -57,14 +57,22 @@ try {
   }
 
   const html = await readFile(INDEX_FILE, 'utf8');
-  const sdkScript = html.match(/<script\\b[^>]*\\bsrc=["']https:\\/\\/sdk\\.crazygames\\.com\\/crazygames-sdk-v3\\.js["'][^>]*>\\s*<\\/script>/i);
-  if (!sdkScript) {
-    throw new Error('The official CrazyGames SDK v3 must be a script element in the generated index.html head.');
-  }
-  const sdkScriptIndex = sdkScript.index ?? -1;
+  const sdkScriptUrl = 'src="https://sdk.crazygames.com/crazygames-sdk-v3.js"';
+  const sdkUrlIndex = html.indexOf(sdkScriptUrl);
+  const sdkTagStart = sdkUrlIndex >= 0 ? html.lastIndexOf('<script', sdkUrlIndex) : -1;
+  const sdkTagEnd = sdkUrlIndex >= 0 ? html.indexOf('</script>', sdkUrlIndex) : -1;
+  const headStart = html.indexOf('<head');
+  const headEnd = html.indexOf('</head>');
   const gameModuleIndex = html.indexOf('type="module"');
-  if (gameModuleIndex < 0 || sdkScriptIndex > gameModuleIndex) {
-    throw new Error('The CrazyGames SDK v3 script must appear before the game module in index.html.');
+  if (
+    sdkUrlIndex < 0
+    || sdkTagStart < headStart
+    || sdkTagEnd < 0
+    || sdkTagEnd > headEnd
+    || gameModuleIndex < 0
+    || sdkTagStart > gameModuleIndex
+  ) {
+    throw new Error('The CrazyGames SDK v3 must be loaded by a script element in the document head before the game module.');
   }
 
   const htmlReferences = [...html.matchAll(/\b(?:src|href)=["']([^"']+)["']/g)]
