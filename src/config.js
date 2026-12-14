@@ -14,6 +14,16 @@ export const GAME = {
     maxVelocity: 22,
     maxMergesPerStep: 24,
     spawnedTierWeights: [34, 28, 20, 12, 6],
+    // Shift weight toward larger drops as score grows, increasing stack pressure.
+    spawnDifficultyRamp: {
+      startScore: 500,
+      fullScore: 5000,
+      weightAdjustments: [-10, -4, 2, 6, 6],
+    },
+  },
+  progression: {
+    // Milestone goals displayed on the menu after reaching each planet tier.
+    milestoneTierIndices: [6, 8, 10],
   },
   scoring: {
     comboWindowMs: 1200,
