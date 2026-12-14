@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import { GAME, PLANET_TIERS } from './config.js';
-import { loadSave, saveAudioSettings } from './systems/Storage.js';
+import { loadSave, saveData, saveAudioSettings, setStorageAdapter } from './systems/Storage.js';
 import ScoreSystem from './systems/ScoreSystem.js';
 import AudioSystem from './systems/AudioSystem.js';
+import CrazyGamesSDK from './systems/CrazyGamesSDK.js';
 import BootScene from './scenes/BootScene.js';
 import MenuScene from './scenes/MenuScene.js';
 import GameScene from './scenes/GameScene.js';
@@ -40,9 +41,39 @@ const gameConfig = {
   scene: [BootScene, MenuScene, GameScene],
 };
 
-const game = new Phaser.Game(gameConfig);
+const crazyGamesSDK = new CrazyGamesSDK();
+await crazyGamesSDK.init();
+
+const legacyLocalSave = loadSave();
+if (crazyGamesSDK.isReady) {
+  crazyGamesSDK.loadingStart();
+  const dataAdapter = crazyGamesSDK.getDataAdapter();
+  if (dataAdapter) {
+    try {
+      const remoteSave = dataAdapter.getItem('cosmo-save-v1');
+      const remoteBest = dataAdapter.getItem('cosmo-best');
+      setStorageAdapter(dataAdapter);
+      if (remoteSave === null || remoteSave === undefined) {
+        saveData({
+          ...legacyLocalSave,
+          bestScore: Math.max(
+            legacyLocalSave.bestScore,
+            Math.max(0, Math.floor(Number(remoteBest) || 0)),
+          ),
+        });
+      }
+    } catch {
+      // The portal may have Progress Save disabled. Keep the game playable.
+      setStorageAdapter(null);
+    }
+  }
+}
+
 const audioSystem = new AudioSystem(loadSave());
+crazyGamesSDK.bindAudioSystem(audioSystem);
+const game = new Phaser.Game(gameConfig);
 game.registry.set('audioSystem', audioSystem);
+game.registry.set('crazyGamesSDK', crazyGamesSDK);
 
 // Test-only state hook used by the CI browser smoke tests.
 if (new URLSearchParams(window.location.search).get('e2e') === '1') {
@@ -140,6 +171,11 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         powerUps: scene?.getPowerUpSnapshot?.() ?? null,
         lastShakeAt: scene?.lastShakeAt ?? 0,
         audio: audioSystem.getSnapshot(),
+        crazyGames: crazyGamesSDK.getSnapshot(),
+        reviveUsedThisRun: scene?.reviveUsedThisRun ?? false,
+        reviveAttemptedThisRun: scene?.reviveAttemptedThisRun ?? false,
+        midgameAdPending: scene?.midgameAdPending ?? false,
+        rewardedAdPending: scene?.reviveAdPending ?? false,
         audioContextCreated: audioSystem.getSnapshot().contextCreated,
         firstVelocityX: planets[0]?.body?.velocity?.x ?? 0,
         firstVelocityY: planets[0]?.body?.velocity?.y ?? 0,
@@ -160,6 +196,26 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
     setAdPlaying(isPlaying) {
       audioSystem.setAdPlaying(Boolean(isPlaying));
       return audioSystem.getSnapshot();
+    },
+    notifySDKMute(muted) {
+      crazyGamesSDK.settingsListener?.({ muteAudio: Boolean(muted) });
+      return audioSystem.getSnapshot();
+    },
+    spawnReviveTestStack() {
+      const scene = game.scene.getScene('GameScene');
+      scene.testDangerClockOverride = true;
+      scene.testDangerSpawnClock = scene.gameplayClock;
+      scene.testDangerElapsedMs = 0;
+      const layout = [
+        { x: 210, y: 330 }, { x: 360, y: 330 }, { x: 510, y: 330 },
+        { x: 210, y: 392 }, { x: 360, y: 392 }, { x: 510, y: 392 },
+        { x: 360, y: 520 },
+      ];
+      return layout.map(({ x, y }, index) => {
+        const planet = scene.spawnPlanet(x, y, 2, false);
+        planet.setStatic(true);
+        return { id: planet.body.id, level: planet.level, row: index < 3 ? 0 : (index < 6 ? 1 : 2) };
+      });
     },
     setPowerUpCharges(shakes, vacuums) {
       const scene = game.scene.getScene('GameScene');
