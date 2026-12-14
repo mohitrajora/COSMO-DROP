@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME, PLANET_TIERS } from '../config.js';
 import { createPlanetTextures } from '../systems/TextureFactory.js';
 import MergeSystem from '../systems/MergeSystem.js';
+import JuiceSystem from '../systems/JuiceSystem.js';
 import ScoreSystem from '../systems/ScoreSystem.js';
 import { loadSave, saveBestScore, saveAudioSettings } from '../systems/Storage.js';
 
@@ -115,6 +116,7 @@ export default class GameScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#101033');
     this.drawBackground();
     this.createTextures();
+    this.juice = new JuiceSystem(this);
     this.createHeader();
     this.createChamber();
     this.createBottomHudShelf();
@@ -123,22 +125,102 @@ export default class GameScene extends Phaser.Scene {
     this.createPreview();
     this.bindControls();
     this.mergeSystem = new MergeSystem(this);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.mergeSystem?.clear());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.mergeSystem?.clear();
+      this.juice?.clear();
+    });
     this.isReady = true;
   }
 
   drawBackground() {
-    const g = this.add.graphics();
+    const g = this.add.graphics().setDepth(-30);
     g.fillGradientStyle(0x0b102d, 0x0b102d, 0x25124d, 0x25124d, 1);
     g.fillRect(0, 0, W, H);
-    for (let i = 0; i < 115; i += 1) {
-      const x = Phaser.Math.Between(8, W - 8);
-      const y = Phaser.Math.Between(10, H - 10);
-      this.add.circle(x, y, Phaser.Math.FloatBetween(0.7, 1.8), 0xffffff, Phaser.Math.FloatBetween(0.18, 0.5));
-    }
-    const haze = this.add.graphics();
+
+    const haze = this.add.graphics().setDepth(-22);
     haze.fillStyle(0x49328b, 0.12);
     haze.fillEllipse(360, 940, 900, 620);
+
+    this.starField = [];
+    this.starWarpTimer = 0;
+    this.starWarpIntensity = 0;
+    this.starWarpOrigin = { x: W / 2, y: 720 };
+    this.starWarpGraphics = this.add.graphics().setDepth(-12)
+      .setBlendMode(Phaser.BlendModes.ADD);
+
+    const settings = GAME.backgroundStars;
+    const layers = [
+      { count: settings.farCount, speed: settings.farSpeed, radius: 0.8, alpha: 0.28 },
+      { count: settings.midCount, speed: settings.midSpeed, radius: 1.2, alpha: 0.38 },
+      { count: settings.nearCount, speed: settings.nearSpeed, radius: 1.7, alpha: 0.5 },
+    ];
+    layers.forEach((layer, layerIndex) => {
+      for (let index = 0; index < layer.count; index += 1) {
+        const x = Phaser.Math.Between(8, W - 8);
+        const y = Phaser.Math.Between(10, H - 10);
+        const alpha = Phaser.Math.FloatBetween(layer.alpha * 0.55, layer.alpha);
+        const dot = this.add.circle(x, y, layer.radius, 0xffffff, alpha)
+          .setDepth(-16 + layerIndex)
+          .setBlendMode(Phaser.BlendModes.ADD);
+        this.starField.push({
+          dot, x, y, alpha,
+          phase: Phaser.Math.FloatBetween(0, Math.PI * 2),
+          speed: layer.speed,
+          layerIndex,
+          warpMultiplier: settings.warpDepthMultiplier[layerIndex],
+        });
+      }
+    });
+  }
+
+  triggerStarWarp(x, y, intensity = 1) {
+    this.starWarpOrigin.x = x;
+    this.starWarpOrigin.y = y;
+    this.starWarpTimer = GAME.juice.starWarpDurationMs;
+    this.starWarpIntensity = Math.max(this.starWarpIntensity, intensity);
+  }
+
+  updateStarField(delta) {
+    const step = Math.max(0, Math.min(50, Number(delta) || 16));
+    const warpActive = this.starWarpTimer > 0;
+    const warpProgress = warpActive ? this.starWarpTimer / GAME.juice.starWarpDurationMs : 0;
+    const origin = this.starWarpOrigin;
+    this.starWarpGraphics.clear();
+
+    for (const star of this.starField) {
+      const previousX = star.x;
+      const previousY = star.y;
+      if (warpActive) {
+        const dx = star.x - origin.x;
+        const dy = star.y - origin.y;
+        const distance = Math.max(1, Math.hypot(dx, dy));
+        const speed = GAME.juice.starWarpSpeed * star.warpMultiplier
+          * this.starWarpIntensity * warpProgress * step;
+        star.x += (dx / distance) * speed;
+        star.y += (dy / distance) * speed;
+        this.starWarpGraphics.lineStyle(1 + (star.layerIndex * 0.45), 0xb7d5ff, 0.15 + warpProgress * 0.42);
+        this.starWarpGraphics.lineBetween(previousX, previousY, star.x, star.y);
+
+        if (star.x < -12 || star.x > W + 12 || star.y < -12 || star.y > H + 12) {
+          star.x = origin.x + Phaser.Math.FloatBetween(-24, 24);
+          star.y = origin.y + Phaser.Math.FloatBetween(-24, 24);
+        }
+      } else {
+        star.y += star.speed * step;
+        if (star.y > H + 4) {
+          star.y = -4;
+          star.x = Phaser.Math.Between(8, W - 8);
+        }
+      }
+      star.dot.setPosition(star.x, star.y);
+      const twinkle = 0.78 + 0.22 * Math.sin((this.time.now / 760) + star.phase);
+      star.dot.setAlpha(star.alpha * twinkle);
+    }
+
+    if (warpActive) {
+      this.starWarpTimer = Math.max(0, this.starWarpTimer - step);
+      if (this.starWarpTimer === 0) this.starWarpIntensity = 0;
+    }
   }
 
   createTextures() {
@@ -541,6 +623,7 @@ export default class GameScene extends Phaser.Scene {
     if (initial) sprite.setStatic(false);
     if (velocity) sprite.setVelocity(velocity.x, velocity.y);
     this.planets.set(sprite.body.id, sprite);
+    this.juice?.attachPlanet(sprite);
     return sprite;
   }
 
@@ -595,6 +678,31 @@ export default class GameScene extends Phaser.Scene {
     this.updateEvolutionProgress(level);
 
     this.playTone(640 + Math.min(level * 55, 380), 0.16, 'sine', 0.06);
+    const tier = PLANET_TIERS[level];
+    this.juice?.onMerge(mergedPlanet, x, y, level, tier?.accent ?? '#ffffff');
+
+    if (level >= 6) {
+      this.triggerStarWarp(x, y, 0.8 + ((level - 6) * 0.12));
+      this.cameraPunchTween?.stop();
+      const camera = this.cameras.main;
+      camera.setZoom(1);
+      this.cameraPunchTween = this.tweens.add({
+        targets: camera,
+        zoom: GAME.juice.cameraPunchZoom,
+        duration: GAME.juice.cameraPunchMs / 2,
+        yoyo: true,
+        hold: 35,
+        ease: 'Sine.Out',
+        onComplete: () => {
+          camera.setZoom(1);
+          this.cameraPunchTween = null;
+        },
+      });
+    }
+    if (level >= 7) {
+      this.cameras.main.shake(170, 0.002 + ((level - 7) * 0.0014));
+    }
+
     this.showFloatingText(
       x,
       y - PLANET_TIERS[level].r,
@@ -615,6 +723,9 @@ export default class GameScene extends Phaser.Scene {
 
   onSupernova(x, y) {
     this.supernovaCount += 1;
+    this.juice?.emitBurst(x, y, PLANET_TIERS.at(-1).accent, PLANET_TIERS.length - 1, 2);
+    this.juice?.emitRing(x, y, PLANET_TIERS.at(-1).accent);
+    this.triggerStarWarp(x, y, 1.65);
     const award = this.scoreSystem.awardSupernova();
     this.applyScoreAward(award);
     this.playTone(85, 0.48, 'sawtooth', 0.09);
@@ -654,20 +765,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   showFloatingText(x, y, value, color) {
-    const t = this.add.text(x, y, value, {
-      fontSize: '28px',
-      fontStyle: 'bold',
-      color,
-      shadow: { color, blur: 14, fill: true },
-    }).setOrigin(0.5).setDepth(20);
-    this.tweens.add({
-      targets: t,
-      y: y - GAME.scoring.floatingTextRisePx,
-      alpha: 0,
-      duration: GAME.scoring.floatingTextDurationMs,
-      ease: 'Cubic.Out',
-      onComplete: () => t.destroy(),
-    });
+    this.juice?.showFloatingText(x, y, value, color);
   }
 
   makeRoundButton(x, y, label, size) {
@@ -698,6 +796,7 @@ export default class GameScene extends Phaser.Scene {
     this.shakeCount.setText(String(this.shakes));
     this.lastShakeAt = this.time.now;
     this.cameras.main.shake(420, 0.012);
+    this.juice?.emitBurst(W / 2, BOX.bottom - 80, '#8feaff', 3);
     active.forEach((planet) => {
       // setVelocity wakes sleeping Matter bodies and creates a clear burst.
       planet.setVelocity(
@@ -815,7 +914,7 @@ export default class GameScene extends Phaser.Scene {
     group.sendToBack(shade);
   }
 
-  update() {
+  update(time, delta) {
     this.updateTicks += 1;
 
     // Scene transitions are executed from the regular Scene update loop,
@@ -836,9 +935,12 @@ export default class GameScene extends Phaser.Scene {
 
     if (this.gameOver || this.paused) return;
 
+    const frameDelta = Math.max(0, Math.min(50, Number(delta) || this.game.loop.delta || 16));
     if (!this.testDangerClockOverride) {
-      this.gameplayClock += Math.max(0, Math.min(100, this.game.loop.delta || 16));
+      this.gameplayClock += Math.max(0, Math.min(100, frameDelta));
     }
+    this.updateStarField(frameDelta);
+    this.juice?.update(frameDelta);
     this.updateDangerState();
 
     if (this.gameOver) return;

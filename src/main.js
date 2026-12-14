@@ -55,6 +55,19 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         planetXs: planets.map((planet) => planet.x),
         planetLevels: planets.map((planet) => planet.level),
         planetBodyBottoms: planets.map((planet) => planet.body.bounds.max.y),
+        planetVisualCount: planets.filter((planet) => planet.juiceVisual?.active).length,
+        planetVisualScales: planets.map((planet) => ({
+          x: planet.juiceVisual?.scaleX ?? null,
+          y: planet.juiceVisual?.scaleY ?? null,
+          bodyScaleX: planet.scaleX,
+          bodyScaleY: planet.scaleY,
+          bodyVisible: planet.visible,
+          radius: planet.body?.circleRadius ?? null,
+        })),
+        juice: scene?.juice?.getSnapshot?.() ?? null,
+        starCount: scene?.starField?.length ?? 0,
+        starWarpActive: (scene?.starWarpTimer ?? 0) > 0,
+        starWarpTimer: scene?.starWarpTimer ?? 0,
         tierCount: PLANET_TIERS.length,
         textureCount: PLANET_TIERS.filter((tier, index) => game.textures.exists('cosmo-' + index)).length,
         tiers: PLANET_TIERS.map(({ name, r, points }) => ({ name, radius: r, points })),
@@ -176,6 +189,29 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
     spawnLargestPlanet() {
       const scene = game.scene.getScene('GameScene');
       scene.spawnPlanet(360, 900, PLANET_TIERS.length - 1, false);
+    },
+    spawnMatchingTierPair(level = 0) {
+      const scene = game.scene.getScene('GameScene');
+      const radius = PLANET_TIERS[level]?.r ?? 14;
+      const offset = Math.max(8, radius * 0.9);
+      scene.spawnPlanet(360 - offset, 870, level, false);
+      scene.spawnPlanet(360 + offset, 870, level, false);
+    },
+    forcePlanetResting() {
+      const scene = game.scene.getScene('GameScene');
+      const planet = [...scene.planets.values()].find((item) => item?.active && item.body);
+      if (!planet) return null;
+      planet.setVelocity(0, 0);
+      planet.body.isSleeping = true;
+      planet.juiceRestMs = GAME.juice.idleDelayMs + 1;
+      scene.juice.update(16);
+      return {
+        visualScaleX: planet.juiceVisual?.scaleX ?? null,
+        visualScaleY: planet.juiceVisual?.scaleY ?? null,
+        bodyScaleX: planet.scaleX,
+        bodyScaleY: planet.scaleY,
+        radius: planet.body.circleRadius ?? null,
+      };
     },
     spawnFloorTestPlanet() {
       const scene = game.scene.getScene('GameScene');

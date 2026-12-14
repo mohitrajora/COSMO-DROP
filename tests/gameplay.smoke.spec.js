@@ -181,6 +181,68 @@ test('large planets settle on the solid floor and stay above the HUD shelf', asy
   expect(state.planetBodyBottoms[0]).toBeLessThan(state.hudShelfTop);
 });
 
+test('spawn pop and idle breathing are visual-only and preserve Matter collision size', async ({ page }) => {
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+  await page.evaluate(() => window.__COSMO_TEST__.spawnLargestPlanet());
+
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetVisualCount)).toBe(1);
+  await page.waitForTimeout(320);
+  let state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.planetVisualCount).toBe(1);
+  expect(state.planetVisualScales[0].bodyVisible).toBe(false);
+  expect(state.planetVisualScales[0].bodyScaleX).toBe(1);
+  expect(state.planetVisualScales[0].bodyScaleY).toBe(1);
+  expect(state.planetVisualScales[0].radius).toBe(125);
+  expect(state.planetVisualScales[0].x).toBeCloseTo(1, 1);
+  expect(state.juice.particlePoolSize).toBe(128);
+  expect(state.juice.floatingTextPoolSize).toBe(32);
+
+  const resting = await page.evaluate(() => window.__COSMO_TEST__.forcePlanetResting());
+  expect(resting.visualScaleX).not.toBe(1);
+  expect(resting.bodyScaleX).toBe(1);
+  expect(resting.bodyScaleY).toBe(1);
+  expect(resting.radius).toBe(125);
+});
+
+test('merges emit pooled particles, ring flashes and reuse floating text objects', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+  await page.evaluate(() => window.__COSMO_TEST__.spawnMatchingTierPair(1));
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().mergeCount)).toBe(1);
+
+  const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.juice.particlesEmitted).toBeGreaterThan(0);
+  expect(state.juice.activeParticles).toBeGreaterThan(0);
+  expect(state.juice.ringsEmitted).toBeGreaterThan(0);
+  expect(state.juice.activeRings).toBeGreaterThan(0);
+  expect(state.juice.floatingTextsShown).toBeGreaterThan(0);
+  expect(state.juice.floatingTextPoolSize).toBe(32);
+  expect(state.planetVisualCount).toBe(1);
+  expect(state.planetVisualScales[0].bodyScaleX).toBe(1);
+  expect(state.planetVisualScales[0].bodyScaleY).toBe(1);
+  expect(pageErrors).toEqual([]);
+});
+
+test('tier 7+ merges warp the star field and use camera punch without resizing bodies', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+  await page.evaluate(() => window.__COSMO_TEST__.spawnMatchingTierPair(6));
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().mergeCount)).toBe(1);
+
+  const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.starCount).toBeGreaterThan(100);
+  expect(state.starWarpActive).toBe(true);
+  expect(state.juice.particlesEmitted).toBeGreaterThan(0);
+  expect(state.planetVisualScales[0].bodyScaleX).toBe(1);
+  expect(state.planetVisualScales[0].bodyScaleY).toBe(1);
+  expect(pageErrors).toEqual([]);
+});
+
 test('tier points, 1.2-second combo window and x5 multiplier cap are exact', async ({ page }) => {
   const canvas = page.locator('canvas');
   await enterGame(page, canvas);

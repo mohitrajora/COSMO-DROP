@@ -40,6 +40,14 @@ COSMO DROP is a portrait 720×1280 drop-and-merge space puzzle built with Phaser
 - Pause provides separate Resume, Restart and Menu controls, with keyboard shortcuts.
 - Scene shutdown safely unregisters Matter listeners even when Phaser has already torn down the Matter world.
 
+### Milestone 6 — Juice pass
+- Added bounded particle, impact-ring and floating-text pools.
+- Added an elastic spawn pop and visual-only merge squash/stretch using separate images above unchanged Matter bodies.
+- Added three drifting, twinkling star layers and a temporary radial star-warp effect after large merges.
+- Added camera zoom punch for tier 7+ merges and increasing screen shake for tier 8+ merges.
+- Added subtle idle breathing once planets have settled.
+- Kept all particle and floating-text counts bounded for predictable performance.
+
 ## Run locally
 
 ```bash
