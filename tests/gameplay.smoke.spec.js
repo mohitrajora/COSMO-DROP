@@ -29,6 +29,48 @@ async function enterGame(page, canvas, useTouch = false) {
   ).toBe(true);
 }
 
+test('music can be toggled independently from SFX mute and audio suspends for ads', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await page.goto('/?e2e=1');
+  await expect(canvas).toBeVisible();
+
+  let audio = await page.evaluate(() => window.__COSMO_TEST__.snapshot().audio);
+  expect(audio.contextCreated).toBe(false);
+  expect(audio.musicEnabled).toBe(false);
+
+  await tapGamePoint(page, canvas, 545, 92);
+  audio = await page.evaluate(() => window.__COSMO_TEST__.snapshot().audio);
+  expect(audio.contextCreated).toBe(true);
+  expect(audio.musicEnabled).toBe(true);
+  expect(audio.musicActive).toBe(true);
+  expect(audio.musicVoiceCount).toBe(4);
+
+  await tapGamePoint(page, canvas, 640, 92);
+  audio = await page.evaluate(() => window.__COSMO_TEST__.snapshot().audio);
+  expect(audio.muted).toBe(true);
+  expect(audio.musicEnabled).toBe(true);
+  expect(audio.masterGain).toBe(0);
+
+  await page.evaluate(() => window.__COSMO_TEST__.setAdPlaying(true));
+  audio = await page.evaluate(() => window.__COSMO_TEST__.snapshot().audio);
+  expect(audio.adPlaying).toBe(true);
+  expect(audio.environmentPaused).toBe(true);
+
+  await page.evaluate(() => window.__COSMO_TEST__.setAdPlaying(false));
+  await tapGamePoint(page, canvas, 640, 92);
+  audio = await page.evaluate(() => window.__COSMO_TEST__.snapshot().audio);
+  expect(audio.muted).toBe(false);
+  expect(audio.musicEnabled).toBe(true);
+
+  await tapGamePoint(page, canvas, 545, 92);
+  audio = await page.evaluate(() => window.__COSMO_TEST__.snapshot().audio);
+  expect(audio.musicEnabled).toBe(false);
+  expect(audio.musicActive).toBe(false);
+  expect(pageErrors).toEqual([]);
+});
+
 test('clean run, current/next queue, mouse drag, gravity and keyboard work', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -47,6 +89,8 @@ test('clean run, current/next queue, mouse drag, gravity and keyboard work', asy
   const afterTap = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   expect(afterTap.currentLevel).toBe(initial.nextLevel);
   expect(afterTap.currentLevel).not.toBe(afterTap.nextLevel);
+  expect(afterTap.audio.eventCounts.dropWhoosh).toBe(1);
+  expect(afterTap.audio.contextCreated).toBe(true);
 
   await page.waitForTimeout(250);
   const afterFall = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
@@ -99,7 +143,9 @@ test('pause freezes physics and resumes; sound button toggles real audio state',
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().muted)).toBe(true);
   await tapGamePoint(page, canvas, 662, 54);
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().muted)).toBe(false);
-  expect(await page.evaluate(() => window.__COSMO_TEST__.snapshot().audioContextCreated)).toBe(true);
+  const audio = await page.evaluate(() => window.__COSMO_TEST__.snapshot().audio);
+  expect(audio.contextCreated).toBe(true);
+  expect(audio.eventCounts.uiClick).toBeGreaterThan(0);
   expect(pageErrors).toEqual([]);
 });
 
@@ -121,6 +167,7 @@ test('shake launches resting planets and does not consume charge when empty', as
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().shakes)).toBe(0);
   const shaken = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   expect(shaken.lastShakeAt).toBeGreaterThan(0);
+  expect(shaken.audio.eventCounts.powerUpShake).toBe(1);
   expect(Math.hypot(shaken.firstVelocityX, shaken.firstVelocityY)).toBeGreaterThan(1);
   expect(pageErrors).toEqual([]);
 });
@@ -135,6 +182,7 @@ test('matching planets merge, score increases and best score is saved', async ({
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount), { timeout: 10000 }).toBe(1);
   const afterMerge = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   expect(afterMerge.score).toBeGreaterThan(0);
+  expect(afterMerge.audio.eventCounts.mergePop).toBe(1);
   expect(afterMerge.best).toBeGreaterThanOrEqual(afterMerge.score);
   expect(await page.evaluate(() => Number(localStorage.getItem('cosmo-best') || 0))).toBeGreaterThan(0);
   const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('cosmo-save-v1')));
@@ -180,6 +228,7 @@ test('large planets settle on the solid floor and stay above the HUD shelf', asy
   expect(state.planetBodyBottoms[0]).toBeLessThanOrEqual(state.floorBodyTop + 3);
   expect(state.planetBodyBottoms[0]).toBeLessThan(state.hudShelfTop);
   expect(state.floorContactCount).toBe(1);
+  expect(state.audio.eventCounts.floorThud).toBe(1);
   expect(state.juice.dustPuffs).toBe(1);
   expect(state.juice.dustParticlesEmitted).toBeGreaterThan(0);
 });
@@ -370,6 +419,7 @@ test('a newly merged planet can trigger a chain reaction on the following physic
   expect(state.mergeCount).toBe(2);
   expect(state.score).toBe(15);
   expect(state.combo).toBe(2);
+  expect(state.audio.eventCounts.comboChime).toBeGreaterThan(0);
   expect(pageErrors).toEqual([]);
 });
 
@@ -389,6 +439,7 @@ test('two Black Holes are consumed by a Supernova and award 500 points', async (
   expect(state.planetCount).toBe(0);
   expect(state.hitStopTriggered).toBe(1);
   expect(state.hitStopDurationMs).toBe(60);
+  expect(state.audio.eventCounts.supernovaBoom).toBe(1);
   expect(state.mergeCount).toBe(0);
   expect(state.score).toBe(500);
   expect(state.best).toBeGreaterThanOrEqual(500);
@@ -476,6 +527,7 @@ test('danger line gives a 1.5-second fresh-drop grace then requires 2.5 seconds 
   state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1));
   expect(state.gameOver).toBe(true);
   expect(state.gameOverOverlayVisible).toBe(true);
+  expect(state.audio.eventCounts.gameOver).toBe(1);
   expect(pageErrors).toEqual([]);
 });
 

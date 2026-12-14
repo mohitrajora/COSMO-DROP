@@ -40,6 +40,13 @@ COSMO DROP is a portrait 720×1280 drop-and-merge space puzzle built with Phaser
 - Pause provides separate Resume, Restart and Menu controls, with keyboard shortcuts.
 - Scene shutdown safely unregisters Matter listeners even when Phaser has already torn down the Matter world.
 
+### Milestone 7 — Audio system
+- Added a shared Web Audio manager with separate master, SFX and music gain stages.
+- Added synthesized drop whoosh, size-scaled floor thud, pentatonic merge pop, combo chime, power-up cues, Supernova boom, descending Game Over tones and UI clicks.
+- Added an optional generative ambient pad with a looping chord progression and an independent menu toggle.
+- AudioContext creation/resume is tied to user input; mute and music settings persist separately.
+- Audio suspends on tab hiding, window blur and ad playback; `setAdPlaying()` is ready for the CrazyGames SDK milestone.
+
 ### Milestone 6 — Juice pass
 - Added bounded particle, impact-ring and floating-text pools.
 - Added an elastic spawn pop and visual-only merge squash/stretch using separate images above unchanged Matter bodies.

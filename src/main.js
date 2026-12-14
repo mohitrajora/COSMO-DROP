@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME, PLANET_TIERS } from './config.js';
 import { loadSave, saveAudioSettings } from './systems/Storage.js';
 import ScoreSystem from './systems/ScoreSystem.js';
+import AudioSystem from './systems/AudioSystem.js';
 import BootScene from './scenes/BootScene.js';
 import MenuScene from './scenes/MenuScene.js';
 import GameScene from './scenes/GameScene.js';
@@ -40,6 +41,8 @@ const gameConfig = {
 };
 
 const game = new Phaser.Game(gameConfig);
+const audioSystem = new AudioSystem(loadSave());
+game.registry.set('audioSystem', audioSystem);
 
 // Test-only state hook used by the CI browser smoke tests.
 if (new URLSearchParams(window.location.search).get('e2e') === '1') {
@@ -135,7 +138,8 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         shakes: scene?.shakes ?? null,
         vacuums: scene?.vacuums ?? null,
         lastShakeAt: scene?.lastShakeAt ?? 0,
-        audioContextCreated: Boolean(scene?.audioContext),
+        audio: audioSystem.getSnapshot(),
+        audioContextCreated: audioSystem.getSnapshot().contextCreated,
         firstVelocityX: planets[0]?.body?.velocity?.x ?? 0,
         firstVelocityY: planets[0]?.body?.velocity?.y ?? 0,
       };
@@ -148,7 +152,13 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
       return { awards, reset, afterReset };
     },
     setMusicEnabled(enabled) {
-      return saveAudioSettings({ musicEnabled: Boolean(enabled) });
+      const saved = saveAudioSettings({ musicEnabled: Boolean(enabled) });
+      audioSystem.setMusicEnabled(saved.musicEnabled);
+      return saved;
+    },
+    setAdPlaying(isPlaying) {
+      audioSystem.setAdPlaying(Boolean(isPlaying));
+      return audioSystem.getSnapshot();
     },
     spawnOverflowPlanet() {
       const scene = game.scene.getScene('GameScene');

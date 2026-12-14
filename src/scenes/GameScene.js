@@ -57,7 +57,7 @@ export default class GameScene extends Phaser.Scene {
     this.lastMergeAt = null;
     this.muted = this.saveData.muted;
     this.musicEnabled = this.saveData.musicEnabled;
-    this.audioContext = null;
+    this.audioSystem = null;
     this.lastShakeAt = 0;
     this.floorContactCount = 0;
     this.hitStopTriggered = 0;
@@ -82,6 +82,9 @@ export default class GameScene extends Phaser.Scene {
     this.lastMergeAt = null;
     this.muted = this.saveData.muted;
     this.musicEnabled = this.saveData.musicEnabled;
+    this.audioSystem = this.registry.get('audioSystem') ?? this.audioSystem;
+    this.audioSystem?.setMuted(this.muted);
+    this.audioSystem?.setMusicEnabled(this.musicEnabled);
 
     // Reset all run-scoped state whenever Play Again restarts this scene.
     this.planets = new Map();
@@ -105,7 +108,6 @@ export default class GameScene extends Phaser.Scene {
     this.testDangerSpeedOverride = null;
     this.testDangerSpawnClock = 0;
     this.testDangerElapsedMs = 0;
-    this.audioContext = null;
     this.shakes = 1;
     this.vacuums = 1;
     this.mergeCount = 0;
@@ -439,6 +441,7 @@ export default class GameScene extends Phaser.Scene {
 
     const onPointerDown = (event) => {
       if (event.pointerType === 'mouse' && event.button !== 0) return;
+      this.audioSystem?.unlock();
       if (this.activePointerId !== null) return;
       const point = toGamePoint(event);
       if (handleUiTap(event, point)) return;
@@ -485,6 +488,7 @@ export default class GameScene extends Phaser.Scene {
     window.addEventListener('blur', onWindowBlur);
 
     const onKeyDown = (event) => {
+      this.audioSystem?.unlock();
       this.keyDownCount = (this.keyDownCount || 0) + 1;
       this.lastKeyCode = event.code;
       const code = event.code;
@@ -523,7 +527,6 @@ export default class GameScene extends Phaser.Scene {
       canvas.removeEventListener('lostpointercapture', onLostCapture);
       window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('keydown', onKeyDown);
-      if (this.audioContext && this.audioContext.state !== 'closed') this.audioContext.close().catch(() => {});
     });
   }
 
@@ -600,7 +603,7 @@ export default class GameScene extends Phaser.Scene {
 
     const levelToDrop = this.currentLevel;
     this.spawnPlanet(safeX, 330, levelToDrop, false);
-    this.playTone(430, 0.09, 'triangle', 0.055);
+    this.audioSystem?.dropWhoosh();
 
     this.dropping = true;
     this.dropCooldownUntil = this.time.now + DROP_INTERVAL_MS;
@@ -691,7 +694,8 @@ export default class GameScene extends Phaser.Scene {
     this.applyScoreAward(award);
     this.updateEvolutionProgress(level);
 
-    this.playTone(640 + Math.min(level * 55, 380), 0.16, 'sine', 0.06);
+    this.audioSystem?.mergePop(level);
+    if (award.multiplier > 1) this.audioSystem?.comboChime(award.multiplier);
     const tier = PLANET_TIERS[level];
     this.juice?.onMerge(mergedPlanet, x, y, level, tier?.accent ?? '#ffffff');
 
@@ -757,7 +761,7 @@ export default class GameScene extends Phaser.Scene {
     this.triggerStarWarp(x, y, 1.65);
     const award = this.scoreSystem.awardSupernova();
     this.applyScoreAward(award);
-    this.playTone(85, 0.48, 'sawtooth', 0.09);
+    this.audioSystem?.supernovaBoom();
     this.cameras.main.flash(260, 255, 244, 224);
     this.cameras.main.shake(620, 0.032);
 
@@ -834,7 +838,7 @@ export default class GameScene extends Phaser.Scene {
       );
       planet.setAngularVelocity(Phaser.Math.FloatBetween(-0.16, 0.16));
     });
-    this.playTone(190, 0.22, 'sawtooth', 0.055);
+    this.audioSystem?.powerUp('shake');
   }
 
   useVacuum() {
@@ -842,6 +846,7 @@ export default class GameScene extends Phaser.Scene {
     this.vacuums -= 1;
     this.vacuumCount.setText(String(this.vacuums));
     const candidates = [...this.planets.values()].filter((p) => p.active).sort((a, b) => a.level - b.level);
+    this.audioSystem?.powerUp('vacuum');
     candidates.slice(0, 3).forEach((p) => {
       this.planets.delete(p.body.id);
       this.tweens.add({ targets: p, alpha: 0, scale: 0, duration: 250, onComplete: () => p.destroy() });
@@ -849,46 +854,21 @@ export default class GameScene extends Phaser.Scene {
   }
 
   toggleSound() {
+    this.audioSystem?.unlock();
     this.muted = !this.muted;
+    this.audioSystem?.setMuted(this.muted);
     this.soundButtonText?.setText(this.muted ? '×' : '◖))');
     this.soundButtonText?.setColor(this.muted ? '#ff8b9e' : '#ffffff');
     this.saveData = saveAudioSettings({
       muted: this.muted,
       musicEnabled: this.musicEnabled,
     });
-    if (!this.muted) this.playTone(560, 0.1, 'sine', 0.045);
-  }
-
-  playTone(frequency, duration = 0.12, type = 'sine', volume = 0.05) {
-    if (this.muted) return;
-    try {
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) return;
-      if (!this.audioContext || this.audioContext.state === 'closed') {
-        this.audioContext = new AudioContextClass();
-      }
-      const context = this.audioContext;
-      if (context.state === 'suspended') context.resume().catch(() => {});
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      const now = context.currentTime;
-      oscillator.type = type;
-      oscillator.frequency.setValueAtTime(frequency, now);
-      oscillator.frequency.exponentialRampToValueAtTime(Math.max(65, frequency * 0.62), now + duration);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(volume, now + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-      oscillator.connect(gain);
-      gain.connect(context.destination);
-      oscillator.start(now);
-      oscillator.stop(now + duration + 0.02);
-    } catch {
-      // Audio is an enhancement; gameplay remains fully usable if unavailable.
-    }
+    if (!this.muted) this.audioSystem?.uiClick();
   }
 
   togglePause() {
     if (this.gameOver) return;
+    this.audioSystem?.uiClick();
 
     if (this.paused) {
       this.paused = false;
@@ -1035,12 +1015,7 @@ export default class GameScene extends Phaser.Scene {
       this.juice?.onFloorContact(planet);
 
       const tierIndex = Math.max(0, planet.level);
-      this.playTone(
-        118 + (tierIndex * 16),
-        0.075 + (tierIndex * 0.004),
-        'triangle',
-        0.025 + (tierIndex * 0.0025),
-      );
+      this.audioSystem?.floorThud(tierIndex);
     }
   }
 
@@ -1145,7 +1120,7 @@ export default class GameScene extends Phaser.Scene {
     this.scoreText?.setText(this.score.toLocaleString());
     this.comboText?.setVisible(false);
 
-    this.playTone(110, 0.34, 'sawtooth', 0.07);
+    this.audioSystem?.gameOver();
     this.cameras.main.shake(420, 0.018);
 
     const overlay = this.add.container(360, 640).setDepth(140);
@@ -1212,12 +1187,14 @@ export default class GameScene extends Phaser.Scene {
 
   restartGame() {
     if ((!this.gameOver && !this.paused) || this.restartRequested || this.pendingSceneAction) return;
+    this.audioSystem?.uiClick();
     this.restartRequested = true;
     this.pendingSceneAction = 'restart';
   }
 
   returnToMenu() {
     if ((!this.gameOver && !this.paused) || this.menuRequested || this.pendingSceneAction) return;
+    this.audioSystem?.uiClick();
     this.menuRequested = true;
     this.pendingSceneAction = 'menu';
   }

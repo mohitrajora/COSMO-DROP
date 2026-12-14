@@ -11,12 +11,18 @@ export default class MenuScene extends Phaser.Scene {
     this.driftingPlanets = [];
     this.saveData = loadSave();
     this.soundEnabled = !this.saveData.muted;
+    this.musicEnabled = this.saveData.musicEnabled;
+    this.audioSystem = null;
     this.notice = null;
   }
 
   create() {
     this.saveData = loadSave();
     this.soundEnabled = !this.saveData.muted;
+    this.musicEnabled = this.saveData.musicEnabled;
+    this.audioSystem = this.registry.get('audioSystem') ?? null;
+    this.audioSystem?.setMuted(this.saveData.muted);
+    this.audioSystem?.setMusicEnabled(this.musicEnabled);
     this.createSpaceBackground();
     this.createNebula();
     this.createDriftingPlanets();
@@ -146,6 +152,7 @@ export default class MenuScene extends Phaser.Scene {
     this.createPlayButton();
     this.createBestScore();
     this.createSoundToggle();
+    this.createMusicToggle();
   }
 
   createPlayButton() {
@@ -203,13 +210,43 @@ export default class MenuScene extends Phaser.Scene {
     const hitArea = this.add.circle(640, 92, 43, 0xffffff, 0.001)
       .setDepth(21).setInteractive({ useHandCursor: true });
     hitArea.on('pointerdown', () => {
+      this.audioSystem?.unlock();
+      this.audioSystem?.uiClick();
       this.soundEnabled = !this.soundEnabled;
       this.saveData = saveAudioSettings({
         muted: !this.soundEnabled,
-        musicEnabled: this.saveData.musicEnabled,
+        musicEnabled: this.musicEnabled,
       });
+      this.audioSystem?.setMuted(!this.soundEnabled);
       icon.setText(this.soundEnabled ? '♪' : '×');
       icon.setColor(this.soundEnabled ? '#ffffff' : '#ff8b9e');
+    });
+  }
+
+  createMusicToggle() {
+    const button = this.add.container(545, 92).setDepth(20);
+    const circle = this.add.circle(0, 0, 32, COLORS.panel, 0.92)
+      .setStrokeStyle(2, this.musicEnabled ? 0x62d8df : COLORS.panelEdge, 0.9);
+    const icon = this.add.text(0, -1, '♫', {
+      fontSize: '31px',
+      color: this.musicEnabled ? '#8feaff' : '#8a94bc',
+      fontStyle: 'bold',
+    }).setOrigin(0.5);
+    button.add([circle, icon]);
+
+    const hitArea = this.add.circle(545, 92, 40, 0xffffff, 0.001)
+      .setDepth(21).setInteractive({ useHandCursor: true });
+    hitArea.on('pointerdown', () => {
+      this.audioSystem?.unlock();
+      this.audioSystem?.uiClick();
+      this.musicEnabled = !this.musicEnabled;
+      this.saveData = saveAudioSettings({
+        muted: !this.soundEnabled,
+        musicEnabled: this.musicEnabled,
+      });
+      this.audioSystem?.setMusicEnabled(this.musicEnabled);
+      circle.setStrokeStyle(2, this.musicEnabled ? 0x62d8df : COLORS.panelEdge, 0.9);
+      icon.setColor(this.musicEnabled ? '#8feaff' : '#8a94bc');
     });
   }
 
@@ -235,6 +272,8 @@ export default class MenuScene extends Phaser.Scene {
   startGame() {
     // The menu keeps the basic controls visible before play; remember that
     // the player has now seen the first-run instructions.
+    this.audioSystem?.unlock();
+    this.audioSystem?.uiClick();
     this.saveData = markTutorialSeen();
     this.scene.start('GameScene');
   }
