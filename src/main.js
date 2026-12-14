@@ -142,10 +142,8 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
       const planet = [...(scene?.planets?.values?.() ?? [])]
         .find((item) => item?.active && item?.body && !item.consumed);
       if (!planet) return false;
-      // Test-only override of Matter's velocity; the danger clock is advanced
-      // synchronously by the next helper call, before a physics frame runs.
-      planet.body.velocity.x = Number(speed) || 0;
-      planet.body.velocity.y = 0;
+      // Isolate the danger-rule test from real Matter integration timing.
+      scene.testDangerSpeedOverride = Number(speed) || 0;
       return true;
     },
     awardTestPoints(points) {
