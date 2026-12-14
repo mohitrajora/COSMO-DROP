@@ -21,6 +21,7 @@ export default class MenuScene extends Phaser.Scene {
     this.soundEnabled = !this.saveData.muted;
     this.musicEnabled = this.saveData.musicEnabled;
     this.audioSystem = this.registry.get('audioSystem') ?? null;
+    this.crazyGamesSDK = this.registry.get('crazyGamesSDK') ?? null;
     this.audioSystem?.setMuted(this.saveData.muted);
     this.audioSystem?.setMusicEnabled(this.musicEnabled);
     this.createSpaceBackground();
@@ -33,6 +34,7 @@ export default class MenuScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ENTER', () => this.startGame());
     this.input.keyboard?.on('keydown-SPACE', () => this.startGame());
     this.scale.on('resize', this.handleResize, this);
+    this.crazyGamesSDK?.loadingStop();
   }
 
   createSpaceBackground() {
