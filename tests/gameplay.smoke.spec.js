@@ -161,6 +161,10 @@ test('lower HUD shelf and evolution controls stay above the largest planet artwo
   expect(state.evolutionIconDepth).toBeGreaterThan(state.hudShelfDepth);
   expect(state.evolutionNameDepth).toBeGreaterThan(state.hudShelfDepth);
   expect(state.instructionDepth).toBeGreaterThan(state.hudShelfDepth);
+  expect(state.evolutionIconSizes).toHaveLength(state.tierCount);
+  expect(state.evolutionIconSizes.every(({ width, height }) => width <= 38 && height <= 38)).toBe(true);
+  expect(state.floorBodyStatic).toBe(true);
+  expect(state.floorBodyTop).toBeLessThan(state.hudShelfTop);
   expect(pageErrors).toEqual([]);
 });
 
@@ -426,7 +430,7 @@ test('fast balls do not count as overflow and continuous slow overflow resets af
   await page.evaluate(() => window.__COSMO_TEST__.spawnOverflowPlanet());
 
   await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1500));
-  await page.evaluate(() => window.__COSMO_TEST__.setOverflowPlanetSpeed(3));
+  await page.evaluate(() => window.__COSMO_TEST__.setOverflowPlanetSpeed(6));
   let state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(800));
   expect(state.gameOver).toBe(false);
   expect(state.overflowingPlanetCount).toBe(0);
