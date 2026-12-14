@@ -50,6 +50,7 @@ function writeItem(key, value) {
 export const DEFAULT_SAVE = Object.freeze({
   version: 1,
   bestScore: 0,
+  bestTier: 0,
   muted: false,
   musicEnabled: false,
   tutorialSeen: false,
@@ -58,6 +59,13 @@ export const DEFAULT_SAVE = Object.freeze({
 function validScore(value) {
   const score = Number(value);
   return Number.isFinite(score) && score >= 0 ? Math.floor(score) : 0;
+}
+
+function validTier(value) {
+  const tier = Number(value);
+  return Number.isFinite(tier)
+    ? Math.max(0, Math.min(10, Math.floor(tier)))
+    : DEFAULT_SAVE.bestTier;
 }
 
 function storageAvailable() {
@@ -86,6 +94,7 @@ export function loadSave() {
   return {
     version: 1,
     bestScore: Math.max(validScore(parsed.bestScore), legacyBest),
+    bestTier: validTier(parsed.bestTier),
     muted: typeof parsed.muted === 'boolean' ? parsed.muted : DEFAULT_SAVE.muted,
     musicEnabled: typeof parsed.musicEnabled === 'boolean'
       ? parsed.musicEnabled
@@ -103,6 +112,7 @@ export function saveData(patch = {}) {
     ...patch,
     version: 1,
     bestScore: validScore(patch.bestScore ?? current.bestScore),
+    bestTier: Math.max(validTier(current.bestTier), validTier(patch.bestTier ?? current.bestTier)),
     muted: typeof (patch.muted ?? current.muted) === 'boolean'
       ? (patch.muted ?? current.muted)
       : current.muted,
@@ -123,6 +133,11 @@ export function saveBestScore(score) {
   const bestScore = validScore(score);
   const current = loadSave();
   return saveData({ bestScore: Math.max(current.bestScore, bestScore) });
+}
+
+export function saveBestTier(tierIndex) {
+  const current = loadSave();
+  return saveData({ bestTier: Math.max(current.bestTier, validTier(tierIndex)) });
 }
 
 export function saveAudioSettings({ muted, musicEnabled } = {}) {
