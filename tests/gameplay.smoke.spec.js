@@ -430,8 +430,13 @@ test('fast balls do not count as overflow and continuous slow overflow resets af
   await page.evaluate(() => window.__COSMO_TEST__.spawnOverflowPlanet());
 
   await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1500));
+  await page.evaluate(() => window.__COSMO_TEST__.setOverflowPlanetSpeed(4));
+  let state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(400));
+  expect(state.gameOver).toBe(false);
+  expect(state.longestOverflowMs).toBe(400);
+
   await page.evaluate(() => window.__COSMO_TEST__.setOverflowPlanetSpeed(6));
-  let state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(800));
+  state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(800));
   expect(state.gameOver).toBe(false);
   expect(state.overflowingPlanetCount).toBe(0);
   expect(state.longestOverflowMs).toBe(0);
