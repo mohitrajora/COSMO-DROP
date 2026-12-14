@@ -1,6 +1,52 @@
 const SAVE_KEY = 'cosmo-save-v1';
 const LEGACY_BEST_KEY = 'cosmo-best';
 
+// CrazyGames Data Module adapter. When active, it is the primary save store.
+let externalStorageAdapter = null;
+
+export function setStorageAdapter(adapter = null) {
+  externalStorageAdapter = adapter
+    && typeof adapter.getItem === 'function'
+    && typeof adapter.setItem === 'function'
+    ? adapter
+    : null;
+}
+
+function readItem(key) {
+  if (externalStorageAdapter) {
+    try {
+      return externalStorageAdapter.getItem(key);
+    } catch {
+      externalStorageAdapter = null;
+    }
+  }
+  const store = storageAvailable();
+  if (!store) return null;
+  try {
+    return store.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeItem(key, value) {
+  if (externalStorageAdapter) {
+    try {
+      externalStorageAdapter.setItem(key, String(value));
+      return;
+    } catch {
+      externalStorageAdapter = null;
+    }
+  }
+  const store = storageAvailable();
+  if (!store) return;
+  try {
+    store.setItem(key, String(value));
+  } catch {
+    // Quota, privacy mode and embedded portal restrictions must not crash play.
+  }
+}
+
 export const DEFAULT_SAVE = Object.freeze({
   version: 1,
   bestScore: 0,
@@ -28,26 +74,14 @@ function storageAvailable() {
  * remains playable in restricted/embedded browser contexts.
  */
 export function loadSave() {
-  const store = storageAvailable();
   let parsed = {};
-
-  if (store) {
-    try {
-      const raw = store.getItem(SAVE_KEY);
-      if (raw) parsed = JSON.parse(raw) ?? {};
-    } catch {
-      parsed = {};
-    }
+  try {
+    const raw = readItem(SAVE_KEY);
+    if (raw) parsed = JSON.parse(raw) ?? {};
+  } catch {
+    parsed = {};
   }
-
-  let legacyBest = 0;
-  if (store) {
-    try {
-      legacyBest = validScore(store.getItem(LEGACY_BEST_KEY));
-    } catch {
-      legacyBest = 0;
-    }
-  }
+  const legacyBest = validScore(readItem(LEGACY_BEST_KEY));
 
   return {
     version: 1,
@@ -80,15 +114,8 @@ export function saveData(patch = {}) {
       : current.tutorialSeen,
   };
 
-  const store = storageAvailable();
-  if (store) {
-    try {
-      store.setItem(SAVE_KEY, JSON.stringify(next));
-      store.setItem(LEGACY_BEST_KEY, String(next.bestScore));
-    } catch {
-      // Quota, privacy mode and embedded portal restrictions must not crash play.
-    }
-  }
+  writeItem(SAVE_KEY, JSON.stringify(next));
+  writeItem(LEGACY_BEST_KEY, String(next.bestScore));
   return next;
 }
 
