@@ -108,6 +108,17 @@ npm run test:e2e
 
 The Playwright suite covers physics, mouse/touch/keyboard controls, rapid clicks, all 11 tier textures, simultaneous merges, chain reactions, Supernova, scoring and combo rules, power-up reward thresholds and caps, SHAKE/VACUUM shortcuts and behavior, disabled power-up states, CrazyGames SDK lifecycle and data persistence, portal mute priority, midgame-ad restart, rewarded revive success/failure, HUD count-up, and save persistence.
 
+## CrazyGames upload checklist
+
+1. Download the **COSMO-DROP-CrazyGames-Upload.zip** release package. Do not re-zip the outer GitHub Actions artifact wrapper; upload the game ZIP whose root contains `index.html` and the `assets/` folder.
+2. In the CrazyGames developer portal, create or open the HTML5 game submission and upload the ZIP as the game build.
+3. Set the game orientation to **Portrait** and enable **Progress Save / Data Module** in the submission settings.
+4. Open the CrazyGames Preview tool and verify that the game loads without console errors, gameplay starts/stops correctly, and saved best score and audio preferences persist after reload.
+5. Test the **Play Again** midgame ad only after Game Over, and test **WATCH AD TO REVIVE**. Confirm that a failed or unavailable rewarded ad does not grant a revive.
+6. Test on at least one real Android phone and one desktop browser. Check portrait layout, touch dropping, pause/mute controls, audio behavior, and orientation changes before publishing.
+
+The automated 80-planet test is a runtime-stability smoke test; it is not a substitute for measuring frame rate on target devices. The automated ad tests use a mocked CrazyGames SDK, so real ad inventory and Data Module behavior must be confirmed in Preview.
+
 ## Deployment
 
 GitHub Actions builds the game, runs the Chromium browser suite, then deploys the `dist/` artifact to GitHub Pages on pushes to `main`.
