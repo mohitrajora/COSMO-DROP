@@ -3,7 +3,7 @@ import { join, resolve, relative } from 'node:path';
 
 const DIST_DIR = resolve(process.cwd(), 'dist');
 const INDEX_FILE = join(DIST_DIR, 'index.html');
-const MAX_TOTAL_BYTES = 5 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 5_000_000;
 const MAX_FILE_COUNT = 1500;
 
 async function walk(directory) {
@@ -42,7 +42,7 @@ try {
   if (totalBytes >= MAX_TOTAL_BYTES) {
     throw new Error(
       'Upload bundle is ' + totalBytes + ' bytes (' + (totalBytes / 1024 / 1024).toFixed(2)
-      + ' MiB); project release limit is strictly below 5 MiB.',
+      + ' MiB); project release limit is strictly below 5 MB.',
     );
   }
 
@@ -84,7 +84,7 @@ try {
   console.log('[release-qa] PASS: no source maps or symlinks are included.');
   console.log('[release-qa] File count: ' + files.length + '/' + MAX_FILE_COUNT);
   console.log('[release-qa] JavaScript: ' + (jsBytes / 1024).toFixed(1) + ' KiB across ' + scripts.length + ' file(s).');
-  console.log('[release-qa] Total dist size: ' + (totalBytes / 1024 / 1024).toFixed(2) + ' MiB / 5.00 MiB.');
+  console.log('[release-qa] Total dist size: ' + (totalBytes / 1_000_000).toFixed(2) + ' MB / 5.00 MB.');
 } catch (error) {
   console.error('[release-qa] FAIL: ' + (error?.message ?? String(error)));
   process.exitCode = 1;
