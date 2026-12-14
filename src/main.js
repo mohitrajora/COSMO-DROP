@@ -41,39 +41,72 @@ const gameConfig = {
   scene: [BootScene, MenuScene, GameScene],
 };
 
+// Start the game immediately. SDK loading and initialization must never block
+// Phaser's boot or the first playable menu.
 const crazyGamesSDK = new CrazyGamesSDK();
-await crazyGamesSDK.init();
-
-const legacyLocalSave = loadSave();
-if (crazyGamesSDK.isReady) {
-  crazyGamesSDK.loadingStart();
-  const dataAdapter = crazyGamesSDK.getDataAdapter();
-  if (dataAdapter) {
-    try {
-      const remoteSave = dataAdapter.getItem('cosmo-save-v1');
-      const remoteBest = dataAdapter.getItem('cosmo-best');
-      setStorageAdapter(dataAdapter);
-      if (remoteSave === null || remoteSave === undefined) {
-        saveData({
-          ...legacyLocalSave,
-          bestScore: Math.max(
-            legacyLocalSave.bestScore,
-            Math.max(0, Math.floor(Number(remoteBest) || 0)),
-          ),
-        });
-      }
-    } catch {
-      // The portal may have Progress Save disabled. Keep the game playable.
-      setStorageAdapter(null);
-    }
-  }
-}
-
 const audioSystem = new AudioSystem(loadSave());
 crazyGamesSDK.bindAudioSystem(audioSystem);
+crazyGamesSDK.loadingStart();
+const sdkInitialization = crazyGamesSDK.init();
+
 const game = new Phaser.Game(gameConfig);
 game.registry.set('audioSystem', audioSystem);
 game.registry.set('crazyGamesSDK', crazyGamesSDK);
+
+function applyPlatformSave(saved) {
+  audioSystem.setMuted(saved.muted);
+  audioSystem.setMusicEnabled(saved.musicEnabled);
+
+  const activeScenes = game.scene.getScenes(true);
+  const menuScene = activeScenes.find((scene) => scene.scene.key === 'MenuScene');
+  menuScene?.applySyncedSave?.(saved);
+
+  const activeGameScene = activeScenes.find((scene) => scene.scene.key === 'GameScene');
+  if (activeGameScene?.isReady) {
+    activeGameScene.saveData = saved;
+    activeGameScene.best = Math.max(activeGameScene.best, saved.bestScore);
+    activeGameScene.scoreSystem.best = activeGameScene.best;
+    activeGameScene.bestText?.setText(activeGameScene.best.toLocaleString());
+    activeGameScene.muted = saved.muted;
+    activeGameScene.musicEnabled = saved.musicEnabled;
+    activeGameScene.soundButtonText?.setText(saved.muted ? '×' : '◖))');
+  }
+}
+
+// Connect cloud saves only after the menu/game already exists. Local progress
+// remains available if the SDK or the Data Module is slow, disabled or absent.
+sdkInitialization.then((sdkReady) => {
+  if (!sdkReady) return;
+
+  const dataAdapter = crazyGamesSDK.getDataAdapter();
+  if (!dataAdapter) return;
+
+  try {
+    const localSave = loadSave();
+    const remoteSaveRaw = dataAdapter.getItem('cosmo-save-v1');
+    const remoteBest = Math.max(0, Math.floor(Number(dataAdapter.getItem('cosmo-best')) || 0));
+    const remoteSave = remoteSaveRaw ? JSON.parse(remoteSaveRaw) : null;
+    const saved = remoteSave
+      ? {
+        ...localSave,
+        ...remoteSave,
+        bestScore: Math.max(localSave.bestScore, remoteBest, Math.max(0, Math.floor(Number(remoteSave.bestScore) || 0))),
+      }
+      : {
+        ...localSave,
+        bestScore: Math.max(localSave.bestScore, remoteBest),
+      };
+
+    setStorageAdapter(dataAdapter);
+    saveData(saved);
+    applyPlatformSave(saved);
+  } catch {
+    // The portal may have Progress Save disabled. Keep local storage active.
+    setStorageAdapter(null);
+  }
+}).catch(() => {
+  // SDK initialization is optional; the game has already started locally.
+});
 
 // Test-only state hook used by the CI browser smoke tests.
 if (new URLSearchParams(window.location.search).get('e2e') === '1') {
