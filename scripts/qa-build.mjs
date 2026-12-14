@@ -92,21 +92,20 @@ try {
     throw new Error('The root index.html does not reference a relative JavaScript bundle.');
   }
 
-  // Browser game bundles must not retain npm-style bare imports such as
-  // "phaser". CrazyGames serves the ZIP as static files and does not resolve
-  // package names through Node.js or a bundler at runtime.
-  const bareImportPattern = /\\b(?:from\\s*|import\\s*\\()\\s*(['"])(?![./]|https?:\\/\\/|data:)[^'"]+\\1/g;
+  // Browser game bundles must not retain an unresolved npm-style Phaser import.
+  // CrazyGames serves the ZIP as static files and cannot resolve package names.
+  const barePhaserImportPattern = /\b(?:from|import)\s*(?:\(\s*)?['"]phaser(?:\/[^'"]*)?['"]/g;
   const unresolvedBareImports = [];
   for (const script of scripts) {
     const source = await readFile(script.path, 'utf8');
-    if (bareImportPattern.test(source)) unresolvedBareImports.push(script.relativePath);
-    bareImportPattern.lastIndex = 0;
+    if (barePhaserImportPattern.test(source)) unresolvedBareImports.push(script.relativePath);
+    barePhaserImportPattern.lastIndex = 0;
   }
   if (unresolvedBareImports.length > 0) {
     throw new Error(
-      'Browser bundles contain unresolved bare module imports: '
+      'Browser bundles contain unresolved bare Phaser imports: '
       + unresolvedBareImports.join(', ')
-      + '. Rebuild with dependencies bundled for the browser.',
+      + '. Rebuild with Phaser bundled for the browser.',
     );
   }
 
