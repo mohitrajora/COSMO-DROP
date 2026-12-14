@@ -77,6 +77,12 @@ COSMO DROP is a portrait 720×1280 drop-and-merge space puzzle built with Phaser
 
 **CrazyGames submission setup:** enable the Progress Save / Data Module option in the submission flow. If it remains disabled, the SDK throws and the game falls back to localStorage. Validate ads and progress saves in the CrazyGames Preview tool before publishing.
 
+### Milestone 10 — Final QA and release package
+- Added a CI build audit that requires a root `dist/index.html`, relative asset references, the official CrazyGames SDK v3 loader, no source maps/symlinks, no more than 1,500 files, and a total uncompressed `dist/` size strictly below 5 MiB.
+- Added release smoke coverage for CrazyGames iframe dimensions, compact portrait and rotated mobile viewports, touch dropping, blocked context-menu/wheel/gesture events, and an 80-planet scene load.
+- GitHub Actions now creates a `cosmo-drop-crazygames.zip` artifact from the contents of `dist/`; `index.html` is at the ZIP root.
+- Automated tests use a mocked SDK. Actual CrazyGames ad inventory, Progress Save behavior and device performance still require validation in the CrazyGames Preview tool on real target devices.
+
 ## Run locally
 
 ```bash
