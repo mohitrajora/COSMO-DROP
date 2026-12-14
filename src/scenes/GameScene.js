@@ -1010,7 +1010,9 @@ export default class GameScene extends Phaser.Scene {
       if (!planet?.active || !planet.body || planet.floorContacted) continue;
       const bounds = planet.body.bounds;
       const overlapsFloorX = bounds.max.x > floor.min.x && bounds.min.x < floor.max.x;
-      if (!overlapsFloorX || bounds.max.y < floor.min.y - 2) continue;
+      // Allow a small solver gap: Matter may settle a circle a few pixels
+      // above the static floor's AABB while still resting on its collision face.
+      if (!overlapsFloorX || bounds.max.y < floor.min.y - 12) continue;
 
       // Use current Matter bounds rather than collision-pair identity. This
       // guarantees one floor thud/dust puff even when Matter reports a part
