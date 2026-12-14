@@ -72,6 +72,7 @@ export const GAME = {
     supernovaHitStopMs: 60,
     floorDustMinParticles: 4,
     floorDustMaxParticles: 8,
+    floorContactMaxSpeed: 1.8,
   },
   menu: {
     titleY: 350,
