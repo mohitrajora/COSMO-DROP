@@ -69,6 +69,9 @@ export const GAME = {
     starWarpSpeed: 0.92,
     cameraPunchZoom: 1.035,
     cameraPunchMs: 145,
+    supernovaHitStopMs: 60,
+    floorDustMinParticles: 4,
+    floorDustMaxParticles: 8,
   },
   menu: {
     titleY: 350,

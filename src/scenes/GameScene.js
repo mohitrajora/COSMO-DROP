@@ -59,6 +59,11 @@ export default class GameScene extends Phaser.Scene {
     this.musicEnabled = this.saveData.musicEnabled;
     this.audioContext = null;
     this.lastShakeAt = 0;
+    this.floorContactCount = 0;
+    this.hitStopTriggered = 0;
+    this.hitStopDurationMs = 0;
+    this.hitStopActive = false;
+    this.hitStopTimer = null;
   }
 
   create() {
@@ -105,6 +110,12 @@ export default class GameScene extends Phaser.Scene {
     this.vacuums = 1;
     this.mergeCount = 0;
     this.supernovaCount = 0;
+    this.floorContactCount = 0;
+    this.hitStopTriggered = 0;
+    this.hitStopDurationMs = 0;
+    this.hitStopActive = false;
+    this.hitStopTimer?.remove(false);
+    this.hitStopTimer = null;
     this.lastGeneratedTier = -1;
     this.generatedTierStreak = 0;
     this.currentLevel = this.randomNextLevel(-1);
@@ -125,9 +136,32 @@ export default class GameScene extends Phaser.Scene {
     this.createPreview();
     this.bindControls();
     this.mergeSystem = new MergeSystem(this);
+    this.handleFloorCollision = (event) => {
+      for (const pair of event.pairs ?? []) {
+        let body = null;
+        if (pair.bodyA === this.floorBody) body = pair.bodyB;
+        else if (pair.bodyB === this.floorBody) body = pair.bodyA;
+        if (!body) continue;
+
+        const planet = this.planets.get(body.id);
+        if (!planet?.active || planet.floorContacted) continue;
+        planet.floorContacted = true;
+        this.floorContactCount += 1;
+        this.juice?.onFloorContact(planet);
+        const tierIndex = Math.max(0, planet.level);
+        this.playTone(
+          118 + (tierIndex * 16),
+          0.075 + (tierIndex * 0.004),
+          'triangle',
+          0.025 + (tierIndex * 0.0025),
+        );
+      }
+    };
+    this.matter.world.on('collisionstart', this.handleFloorCollision);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.mergeSystem?.clear();
       this.juice?.clear();
+      this.matter?.world?.off?.('collisionstart', this.handleFloorCollision);
     });
     this.isReady = true;
   }
@@ -620,6 +654,7 @@ export default class GameScene extends Phaser.Scene {
     sprite.consumed = false;
     sprite.spawnedAt = this.gameplayClock;
     sprite.dangerSince = null;
+    sprite.floorContacted = false;
     if (initial) sprite.setStatic(false);
     if (velocity) sprite.setVelocity(velocity.x, velocity.y);
     this.planets.set(sprite.body.id, sprite);
@@ -721,8 +756,23 @@ export default class GameScene extends Phaser.Scene {
     // a newly merged body on the following physics step.
   }
 
+  triggerHitStop() {
+    const duration = GAME.juice.supernovaHitStopMs;
+    this.hitStopTriggered += 1;
+    this.hitStopDurationMs = duration;
+    this.hitStopActive = true;
+    this.matter.world.pause();
+    this.hitStopTimer?.remove(false);
+    this.hitStopTimer = this.time.delayedCall(duration, () => {
+      this.hitStopActive = false;
+      this.hitStopTimer = null;
+      if (!this.paused && !this.gameOver) this.matter.world.resume();
+    });
+  }
+
   onSupernova(x, y) {
     this.supernovaCount += 1;
+    this.triggerHitStop();
     this.juice?.emitBurst(x, y, PLANET_TIERS.at(-1).accent, PLANET_TIERS.length - 1, 2);
     this.juice?.emitRing(x, y, PLANET_TIERS.at(-1).accent);
     this.triggerStarWarp(x, y, 1.65);
@@ -863,7 +913,7 @@ export default class GameScene extends Phaser.Scene {
 
     if (this.paused) {
       this.paused = false;
-      this.matter.world.resume();
+      if (!this.hitStopActive) this.matter.world.resume();
       this.pauseButtonText?.setText('Ⅱ');
       this.pauseOverlay?.destroy(true);
       this.pauseOverlay = null;
@@ -933,7 +983,7 @@ export default class GameScene extends Phaser.Scene {
       }
     }
 
-    if (this.gameOver || this.paused) return;
+    if (this.gameOver || this.paused || this.hitStopActive) return;
 
     const frameDelta = Math.max(0, Math.min(50, Number(delta) || this.game.loop.delta || 16));
     if (!this.testDangerClockOverride) {

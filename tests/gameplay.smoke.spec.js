@@ -179,6 +179,9 @@ test('large planets settle on the solid floor and stay above the HUD shelf', asy
   expect(state.floorBodyStatic).toBe(true);
   expect(state.planetBodyBottoms[0]).toBeLessThanOrEqual(state.floorBodyTop + 3);
   expect(state.planetBodyBottoms[0]).toBeLessThan(state.hudShelfTop);
+  expect(state.floorContactCount).toBe(1);
+  expect(state.juice.dustPuffs).toBe(1);
+  expect(state.juice.dustParticlesEmitted).toBeGreaterThan(0);
 });
 
 test('spawn pop and idle breathing are visual-only and preserve Matter collision size', async ({ page }) => {
@@ -384,6 +387,8 @@ test('two Black Holes are consumed by a Supernova and award 500 points', async (
 
   const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   expect(state.planetCount).toBe(0);
+  expect(state.hitStopTriggered).toBe(1);
+  expect(state.hitStopDurationMs).toBe(60);
   expect(state.mergeCount).toBe(0);
   expect(state.score).toBe(500);
   expect(state.best).toBeGreaterThanOrEqual(500);

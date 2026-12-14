@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME } from '../config.js';
+import { GAME, PLANET_TIERS } from '../config.js';
 
 /**
  * Bounded visual-only feedback pools.
@@ -40,6 +40,8 @@ export default class JuiceSystem {
     this.particlesDropped = 0;
     this.ringsEmitted = 0;
     this.floatingTextsShown = 0;
+    this.dustPuffs = 0;
+    this.dustParticlesEmitted = 0;
   }
 
   attachPlanet(planet) {
@@ -174,6 +176,48 @@ export default class JuiceSystem {
     }
   }
 
+  onFloorContact(planet) {
+    if (!planet?.active || planet.floorDustEmitted) return;
+    planet.floorDustEmitted = true;
+    const tier = PLANET_TIERS[planet.level];
+    if (!tier) return;
+    const count = Math.min(
+      GAME.juice.floorDustMaxParticles,
+      GAME.juice.floorDustMinParticles + Math.min(planet.level, 4),
+    );
+    this.emitFloorDust(planet.x, planet.y + tier.r * 0.72, count);
+  }
+
+  emitFloorDust(x, y, count) {
+    const dustColor = Phaser.Display.Color.HexStringToColor('#aeb9df').color;
+    for (let index = 0; index < count; index += 1) {
+      const particle = this.particles.find((item) => !item.juiceBusy);
+      if (!particle) {
+        this.particlesDropped += 1;
+        continue;
+      }
+      particle.juiceBusy = true;
+      particle.setActive(true).setVisible(true).setPosition(x, y);
+      particle.setFillStyle(dustColor, 1).setAlpha(0.72);
+      particle.setScale(Phaser.Math.FloatBetween(0.35, 0.7));
+      const angle = Math.PI + Phaser.Math.FloatBetween(0.14, Math.PI - 0.14);
+      const distance = Phaser.Math.FloatBetween(12, 30);
+      particle.juiceTween = this.scene.tweens.add({
+        targets: particle,
+        x: x + Math.cos(angle) * distance,
+        y: y + Math.sin(angle) * distance,
+        alpha: 0,
+        scale: 0.05,
+        duration: Phaser.Math.Between(170, 260),
+        ease: 'Cubic.Out',
+        onComplete: () => this.release(particle),
+      });
+      this.particlesEmitted += 1;
+      this.dustParticlesEmitted += 1;
+    }
+    this.dustPuffs += 1;
+  }
+
   emitRing(x, y, color) {
     const ring = this.rings.find((item) => !item.juiceBusy);
     if (!ring) return false;
@@ -231,6 +275,8 @@ export default class JuiceSystem {
       floatingTextPoolSize: this.floatingTexts.length,
       activeFloatingTexts: this.floatingTexts.filter((item) => item.juiceBusy).length,
       floatingTextsShown: this.floatingTextsShown,
+      dustPuffs: this.dustPuffs,
+      dustParticlesEmitted: this.dustParticlesEmitted,
     };
   }
 

@@ -46,6 +46,8 @@ COSMO DROP is a portrait 720×1280 drop-and-merge space puzzle built with Phaser
 - Added three drifting, twinkling star layers and a temporary radial star-warp effect after large merges.
 - Added camera zoom punch for tier 7+ merges and increasing screen shake for tier 8+ merges.
 - Added subtle idle breathing once planets have settled.
+- Added one-time floor-contact dust puffs and a size-scaled synthesized thud.
+- Added a 60 ms Matter hit-stop on Supernova.
 - Kept all particle and floating-text counts bounded for predictable performance.
 
 ## Run locally
