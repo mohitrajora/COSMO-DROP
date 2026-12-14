@@ -168,6 +168,19 @@ test('lower HUD shelf and evolution controls stay above the largest planet artwo
   expect(pageErrors).toEqual([]);
 });
 
+test('large planets settle on the solid floor and stay above the HUD shelf', async ({ page }) => {
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+  await page.evaluate(() => window.__COSMO_TEST__.spawnFloorTestPlanet());
+
+  await page.waitForTimeout(2600);
+  const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.planetCount).toBe(1);
+  expect(state.floorBodyStatic).toBe(true);
+  expect(state.planetBodyBottoms[0]).toBeLessThanOrEqual(state.floorBodyTop + 3);
+  expect(state.planetBodyBottoms[0]).toBeLessThan(state.hudShelfTop);
+});
+
 test('tier points, 1.2-second combo window and x5 multiplier cap are exact', async ({ page }) => {
   const canvas = page.locator('canvas');
   await enterGame(page, canvas);
