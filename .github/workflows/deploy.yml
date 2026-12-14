@@ -28,10 +28,23 @@ jobs:
         run: npm install
       - name: Build game
         run: npm run build
+      - name: Verify release bundle and upload limits
+        run: node scripts/qa-build.mjs
       - name: Install Chromium for browser tests
         run: npx playwright install chromium
       - name: Run browser gameplay tests
         run: npm run test:e2e
+      - name: Package CrazyGames upload ZIP
+        run: |
+          cd dist
+          zip -qr ../cosmo-drop-crazygames.zip .
+      - name: Upload CrazyGames package
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmo-drop-crazygames-package
+          path: cosmo-drop-crazygames.zip
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
