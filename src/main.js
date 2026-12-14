@@ -112,11 +112,96 @@ sdkInitialization.then((sdkReady) => {
   // SDK initialization is optional; the game has already started locally.
 });
 
+// Lightweight profiling is enabled only by the E2E query flag. It measures
+// Matter's own engine step separately from the scene's per-frame work.
+function ensurePerformanceProbe(scene) {
+  if (!scene) return null;
+  if (scene.__cosmoPerformanceProbe) return scene.__cosmoPerformanceProbe;
+
+  const metricNames = ['sceneUpdate', 'starField', 'juiceUpdate', 'floorContacts', 'dangerState', 'matterUpdate'];
+  const metrics = Object.fromEntries(metricNames.map((name) => [name, { samples: 0, totalMs: 0, maxMs: 0 }]));
+  let matterStartedAt = null;
+  let matterEventsSupported = false;
+  const record = (name, startedAt) => {
+    const elapsed = Math.max(0, performance.now() - startedAt);
+    const metric = metrics[name];
+    metric.samples += 1;
+    metric.totalMs += elapsed;
+    metric.maxMs = Math.max(metric.maxMs, elapsed);
+  };
+  const wrap = (target, method, metricName) => {
+    const original = target?.[method];
+    if (typeof original !== 'function') return;
+    target[method] = function (...args) {
+      const startedAt = performance.now();
+      try {
+        return original.apply(this, args);
+      } finally {
+        record(metricName, startedAt);
+      }
+    };
+  };
+
+  wrap(scene, 'update', 'sceneUpdate');
+  wrap(scene, 'updateStarField', 'starField');
+  wrap(scene, 'updateFloorContacts', 'floorContacts');
+  wrap(scene, 'updateDangerState', 'dangerState');
+  if (scene.juice) wrap(scene.juice, 'update', 'juiceUpdate');
+
+  const engine = scene.matter?.world?.engine;
+  const matterEvents = Phaser.Physics.Matter?.Matter?.Events;
+  if (engine && typeof matterEvents?.on === 'function') {
+    matterEvents.on(engine, 'beforeUpdate', () => {
+      matterStartedAt = performance.now();
+    });
+    matterEvents.on(engine, 'afterUpdate', () => {
+      if (matterStartedAt !== null) record('matterUpdate', matterStartedAt);
+      matterStartedAt = null;
+    });
+    matterEventsSupported = true;
+  }
+
+  const probe = {
+    metrics,
+    matterEventsSupported,
+    reset() {
+      for (const metric of Object.values(metrics)) {
+        metric.samples = 0;
+        metric.totalMs = 0;
+        metric.maxMs = 0;
+      }
+    },
+    snapshot() {
+      const engineNow = scene.matter?.world?.engine;
+      const measured = Object.fromEntries(Object.entries(metrics).map(([name, metric]) => [name, {
+        samples: metric.samples,
+        totalMs: Number(metric.totalMs.toFixed(2)),
+        averageMs: metric.samples ? Number((metric.totalMs / metric.samples).toFixed(3)) : 0,
+        maxMs: Number(metric.maxMs.toFixed(3)),
+      }]));
+      const bodies = engineNow?.world?.bodies ?? [];
+      return {
+        elapsedMs: Number((performance.now() - probe.startedAt).toFixed(1)),
+        matterEventsSupported,
+        bodyCount: bodies.length,
+        activeBodyCount: bodies.filter((body) => !body.isStatic && !body.isSleeping).length,
+        sleepingBodyCount: bodies.filter((body) => body.isSleeping).length,
+        collisionPairCount: engineNow?.pairs?.list?.length ?? null,
+        metrics: measured,
+      };
+    },
+    startedAt: performance.now(),
+  };
+  scene.__cosmoPerformanceProbe = probe;
+  return probe;
+}
+
 // Test-only state hook used by the CI browser smoke tests.
 if (new URLSearchParams(window.location.search).get('e2e') === '1') {
   window.__COSMO_TEST__ = {
     snapshot() {
       const scene = game.scene.getScene('GameScene');
+      const performanceProbe = ensurePerformanceProbe(scene);
       const menuScene = game.scene.getScene('MenuScene');
       const planets = scene?.planets
         ? [...scene.planets.values()].filter((planet) => planet?.active && planet?.body?.position)
@@ -202,6 +287,7 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
           position: scene?.matter?.world?.engine?.positionIterations ?? null,
           velocity: scene?.matter?.world?.engine?.velocityIterations ?? null,
         },
+        performanceProfile: performanceProbe?.snapshot() ?? null,
         keyDownCount: scene?.keyDownCount ?? 0,
         lastKeyCode: scene?.lastKeyCode ?? null,
         score: scene?.score ?? null,
@@ -230,6 +316,14 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         firstVelocityX: planets[0]?.body?.velocity?.x ?? 0,
         firstVelocityY: planets[0]?.body?.velocity?.y ?? 0,
       };
+    },
+    resetPerformanceProfile() {
+      const scene = game.scene.getScene('GameScene');
+      const probe = ensurePerformanceProbe(scene);
+      if (!probe) return false;
+      probe.reset();
+      probe.startedAt = performance.now();
+      return true;
     },
     simulateScoreSequence(tierIndex, timestamps, resetAt) {
       const scorer = new ScoreSystem();
