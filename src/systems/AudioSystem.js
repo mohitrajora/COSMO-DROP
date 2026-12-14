@@ -16,6 +16,7 @@ const midiToFrequency = (note) => 440 * (2 ** ((note - 69) / 12));
 export default class AudioSystem {
   constructor(settings = {}) {
     this.muted = Boolean(settings.muted);
+    this.platformMuted = false;
     this.musicEnabled = Boolean(settings.musicEnabled);
     this.context = null;
     this.masterGain = null;
@@ -68,7 +69,7 @@ export default class AudioSystem {
       const master = context.createGain();
       const sfx = context.createGain();
       const music = context.createGain();
-      master.gain.value = this.muted ? 0 : GAME.audio.masterVolume;
+      master.gain.value = (this.muted || this.platformMuted) ? 0 : GAME.audio.masterVolume;
       sfx.gain.value = GAME.audio.sfxVolume;
       music.gain.value = this.musicEnabled ? GAME.audio.musicVolume : 0;
       sfx.connect(master);
@@ -102,10 +103,33 @@ export default class AudioSystem {
     if (this.context?.state === 'running') this.context.suspend().catch(() => {});
   }
 
-  // Reserved for CrazyGames ad callbacks in Milestone 9.
+  // CrazyGames requires audio muting to begin when the ad actually starts.
   setAdPlaying(isPlaying) {
     this.adPlaying = Boolean(isPlaying);
-    if (this.adPlaying) this.suspend();
+    if (this.adPlaying) {
+      this.suspend();
+      return;
+    }
+
+    if (this.context && !this.documentHidden && !this.windowBlurred
+      && this.context.state === 'suspended') {
+      this.context.resume()
+        .then(() => {
+          if (this.musicEnabled) this.startMusic();
+        })
+        .catch(() => {});
+    }
+  }
+
+  setPlatformMuted(muted) {
+    this.platformMuted = Boolean(muted);
+    if (!this.masterGain || !this.context) return;
+    const now = this.context.currentTime;
+    this.masterGain.gain.cancelScheduledValues(now);
+    this.masterGain.gain.setValueAtTime(
+      (this.muted || this.platformMuted) ? 0 : GAME.audio.masterVolume,
+      now,
+    );
   }
 
   setMuted(muted) {
@@ -116,7 +140,7 @@ export default class AudioSystem {
     // Mute/unmute is an explicit user control, so apply it immediately rather
     // than leaving a short audible tail during the mute transition.
     this.masterGain.gain.setValueAtTime(
-      this.muted ? 0 : GAME.audio.masterVolume,
+      (this.muted || this.platformMuted) ? 0 : GAME.audio.masterVolume,
       now,
     );
   }
@@ -189,7 +213,7 @@ export default class AudioSystem {
 
   canPlaySfx() {
     return Boolean(this.context && this.context.state === 'running'
-      && !this.muted && !this.isEnvironmentPaused && this.sfxGain);
+      && !this.muted && !this.platformMuted && !this.isEnvironmentPaused && this.sfxGain);
   }
 
   record(name) {
@@ -358,6 +382,8 @@ export default class AudioSystem {
       contextCreated: Boolean(this.context && this.context.state !== 'closed'),
       contextState: this.context?.state ?? 'not-created',
       muted: this.muted,
+      platformMuted: this.platformMuted,
+      effectiveMuted: this.muted || this.platformMuted,
       musicEnabled: this.musicEnabled,
       musicActive: this.musicNodes.length > 0,
       musicVoiceCount: this.musicNodes.length,
