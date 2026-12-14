@@ -31,6 +31,11 @@ export default class CrazyGamesSDK {
     this.loadingStarted = false;
     this.loadingStopped = false;
     this.settingsListener = null;
+    this.audioSystem = null;
+    this.loadingStartSent = false;
+    this.loadingStopSent = false;
+    this.portalGameplayActive = false;
+    this.pendingHappyTimes = 0;
     this.lastError = null;
   }
 
@@ -60,6 +65,16 @@ export default class CrazyGamesSDK {
       this.sdk = sdk;
       this.environment = environment;
       this.isReady = true;
+
+      // Replay lifecycle requests made while the game booted without waiting
+      // for the SDK, then attach audio settings once the portal is available.
+      this.bindAudioSystem(this.audioSystem);
+      this.flushLoadingEvents();
+      this.syncGameplayState();
+      while (this.pendingHappyTimes > 0) {
+        this.pendingHappyTimes -= 1;
+        this.happyTime();
+      }
       return true;
     } catch (error) {
       this.lastError = errorMessage(error);
@@ -87,46 +102,83 @@ export default class CrazyGamesSDK {
   }
 
   bindAudioSystem(audioSystem) {
-    if (!this.isReady || !audioSystem || !this.sdk?.game) return;
-    audioSystem.setPlatformMuted(Boolean(this.sdk.game.settings?.muteAudio));
-    if (typeof this.sdk.game.addSettingsChangeListener === 'function') {
-      this.settingsListener = (settings = {}) => {
-        audioSystem.setPlatformMuted(Boolean(settings.muteAudio));
-      };
-      try {
-        this.sdk.game.addSettingsChangeListener(this.settingsListener);
-      } catch (error) {
-        this.lastError = errorMessage(error);
+    if (audioSystem) this.audioSystem = audioSystem;
+    if (!this.isReady || !this.audioSystem || !this.sdk?.game) return;
+
+    this.audioSystem.setPlatformMuted(Boolean(this.sdk.game.settings?.muteAudio));
+    if (this.settingsListener || typeof this.sdk.game.addSettingsChangeListener !== 'function') return;
+
+    this.settingsListener = (settings = {}) => {
+      this.audioSystem?.setPlatformMuted(Boolean(settings.muteAudio));
+    };
+    try {
+      this.sdk.game.addSettingsChangeListener(this.settingsListener);
+    } catch (error) {
+      this.settingsListener = null;
+      this.lastError = errorMessage(error);
+    }
+  }
+
+  flushLoadingEvents() {
+    if (!this.isReady || !this.sdk?.game) return;
+
+    if (this.loadingStarted && !this.loadingStartSent) {
+      this.loadingStartSent = true;
+      try { this.sdk.game.loadingStart?.(); } catch (error) { this.lastError = errorMessage(error); }
+    }
+
+    if (this.loadingStopped && !this.loadingStopSent) {
+      // Keep the portal's loading lifecycle balanced even if SDK startup
+      // finishes after Phaser has already reached the menu.
+      if (!this.loadingStartSent) {
+        this.loadingStartSent = true;
+        try { this.sdk.game.loadingStart?.(); } catch (error) { this.lastError = errorMessage(error); }
       }
+      this.loadingStopSent = true;
+      try { this.sdk.game.loadingStop?.(); } catch (error) { this.lastError = errorMessage(error); }
     }
   }
 
   loadingStart() {
-    if (!this.isReady || this.loadingStarted) return;
+    if (this.loadingStarted) return;
     this.loadingStarted = true;
-    try { this.sdk.game?.loadingStart?.(); } catch (error) { this.lastError = errorMessage(error); }
+    this.flushLoadingEvents();
   }
 
   loadingStop() {
-    if (!this.isReady || this.loadingStopped) return;
+    if (this.loadingStopped) return;
     this.loadingStopped = true;
-    try { this.sdk.game?.loadingStop?.(); } catch (error) { this.lastError = errorMessage(error); }
+    this.flushLoadingEvents();
+  }
+
+  syncGameplayState() {
+    if (!this.isReady || !this.sdk?.game) return;
+    if (this.gameplayActive && !this.portalGameplayActive) {
+      this.portalGameplayActive = true;
+      try { this.sdk.game.gameplayStart?.(); } catch (error) { this.lastError = errorMessage(error); }
+    } else if (!this.gameplayActive && this.portalGameplayActive) {
+      this.portalGameplayActive = false;
+      try { this.sdk.game.gameplayStop?.(); } catch (error) { this.lastError = errorMessage(error); }
+    }
   }
 
   gameplayStart() {
-    if (!this.isReady || this.gameplayActive) return;
+    if (this.gameplayActive) return;
     this.gameplayActive = true;
-    try { this.sdk.game?.gameplayStart?.(); } catch (error) { this.lastError = errorMessage(error); }
+    this.syncGameplayState();
   }
 
   gameplayStop() {
-    if (!this.isReady || !this.gameplayActive) return;
+    if (!this.gameplayActive) return;
     this.gameplayActive = false;
-    try { this.sdk.game?.gameplayStop?.(); } catch (error) { this.lastError = errorMessage(error); }
+    this.syncGameplayState();
   }
 
   happyTime() {
-    if (!this.isReady) return;
+    if (!this.isReady) {
+      this.pendingHappyTimes += 1;
+      return;
+    }
     try { this.sdk.game?.happytime?.(); } catch (error) { this.lastError = errorMessage(error); }
   }
 
