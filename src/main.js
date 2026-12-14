@@ -164,12 +164,35 @@ function ensurePerformanceProbe(scene) {
   const probe = {
     metrics,
     matterEventsSupported,
+    rafFrames: 0,
+    rafGaps: [],
+    rafLastAt: null,
+    rafActive: false,
+    rafHandle: null,
+    startRafMonitor() {
+      this.rafFrames = 0;
+      this.rafGaps = [];
+      this.rafLastAt = null;
+      this.rafActive = true;
+      const sampleFrame = (timestamp) => {
+        if (!this.rafActive) return;
+        if (this.rafLastAt !== null) {
+          this.rafGaps.push(timestamp - this.rafLastAt);
+          if (this.rafGaps.length > 60) this.rafGaps.shift();
+        }
+        this.rafLastAt = timestamp;
+        this.rafFrames += 1;
+        this.rafHandle = window.requestAnimationFrame(sampleFrame);
+      };
+      this.rafHandle = window.requestAnimationFrame(sampleFrame);
+    },
     reset() {
       for (const metric of Object.values(metrics)) {
         metric.samples = 0;
         metric.totalMs = 0;
         metric.maxMs = 0;
       }
+      this.startRafMonitor();
     },
     snapshot() {
       const engineNow = scene.matter?.world?.engine;
@@ -180,8 +203,31 @@ function ensurePerformanceProbe(scene) {
         maxMs: Number(metric.maxMs.toFixed(3)),
       }]));
       const bodies = engineNow?.world?.bodies ?? [];
+      const loop = game.loop;
+      const renderer = game.renderer;
+      const rafGaps = probe.rafGaps;
+      const rafSummary = {
+        frames: probe.rafFrames,
+        samples: rafGaps.length,
+        averageGapMs: rafGaps.length ? Number((rafGaps.reduce((sum, value) => sum + value, 0) / rafGaps.length).toFixed(2)) : null,
+        maxGapMs: rafGaps.length ? Number(Math.max(...rafGaps).toFixed(2)) : null,
+      };
+      probe.rafActive = false;
+      if (probe.rafHandle !== null) window.cancelAnimationFrame(probe.rafHandle);
       return {
         elapsedMs: Number((performance.now() - probe.startedAt).toFixed(1)),
+        raf: rafSummary,
+        pageVisibility: document.visibilityState,
+        devicePixelRatio: window.devicePixelRatio,
+        canvasSize: { width: game.canvas?.width ?? null, height: game.canvas?.height ?? null },
+        rendererType: renderer?.type ?? null,
+        gameLoop: {
+          actualFps: Number((loop?.actualFps ?? 0).toFixed(2)),
+          delta: Number((loop?.delta ?? 0).toFixed(2)),
+          rawDelta: Number((loop?.rawDelta ?? 0).toFixed(2)),
+          targetFps: loop?.targetFps ?? null,
+          frame: loop?.frame ?? null,
+        },
         matterEventsSupported,
         bodyCount: bodies.length,
         activeBodyCount: bodies.filter((body) => !body.isStatic && !body.isSleeping).length,
