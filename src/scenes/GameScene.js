@@ -991,22 +991,26 @@ export default class GameScene extends Phaser.Scene {
     for (const planet of this.planets.values()) {
       if (!planet?.active || !planet.body || planet.floorContacted) continue;
 
-      const radius = PLANET_TIERS[planet.level]?.r ?? 0;
-      const overlapsFloorX = planet.x + radius > BOX.left
-        && planet.x - radius < BOX.right;
-      const bottomGap = floorTop - (planet.y + radius);
-      const restingSpeed = Math.hypot(
-        planet.body.velocity?.x ?? 0,
-        planet.body.velocity?.y ?? 0,
-      );
+      const bounds = planet.body.bounds;
+      const overlapsFloorX = bounds.max.x > this.floorBody.bounds.min.x
+        && bounds.min.x < this.floorBody.bounds.max.x;
+      // Use Matter's actual collision AABB. The solver can leave a small
+      // resting gap above the floor, especially for the larger circular tiers.
+      const bottomGap = floorTop - bounds.max.y;
+      const restingSpeed = planet.body.isSleeping
+        ? 0
+        : Math.hypot(
+          planet.body.velocity?.x ?? 0,
+          planet.body.velocity?.y ?? 0,
+        );
 
-      // Detect a real first landing: the planet's visible/circular bottom
-      // reaches the floor plane and its downward motion has settled. Use
-      // tier radius rather than a composite sprite's broad AABB.
+      // A planet can settle a few pixels above the exact contact plane.
+      // Keep the detection window broad enough for solver tolerance, but only
+      // accept a settled body close to the floor and mark its first landing once.
       if (
         !overlapsFloorX
-        || bottomGap > 4
-        || bottomGap < -8
+        || bottomGap > GAME.juice.floorContactGapPx
+        || bottomGap < -12
         || restingSpeed > GAME.juice.floorContactMaxSpeed
       ) continue;
 
