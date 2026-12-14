@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { GAME, COLORS } from '../config.js';
+import { GAME, COLORS, PLANET_TIERS } from '../config.js';
+import { getNextMilestoneTier } from '../systems/ProgressionSystem.js';
 import { loadSave, saveAudioSettings, markTutorialSeen } from '../systems/Storage.js';
 
 const randomBetween = (min, max) => Phaser.Math.FloatBetween(min, max);
@@ -187,15 +188,38 @@ export default class MenuScene extends Phaser.Scene {
   }
 
   createBestScore() {
-    const best = loadSave().bestScore;
+    const saved = loadSave();
+    const bestPlanet = PLANET_TIERS[saved.bestTier]?.name ?? PLANET_TIERS[0].name;
+    const nextGoalTier = getNextMilestoneTier(saved.bestTier);
 
-    this.bestScoreText = this.add.text(360, GAME.menu.bestY, 'BEST  ' + best.toLocaleString(), {
+    this.bestScoreText = this.add.text(360, GAME.menu.bestY, 'BEST  ' + saved.bestScore.toLocaleString(), {
       fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
       fontSize: '28px',
       fontStyle: 'bold',
       color: '#ffd978',
       letterSpacing: 3,
     }).setOrigin(0.5).setDepth(20);
+    this.bestPlanetText = this.add.text(360, 1000, 'BEST PLANET  ·  ' + bestPlanet.toUpperCase(), {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '16px',
+      fontStyle: 'bold',
+      color: '#b8c8ff',
+      letterSpacing: 1.5,
+    }).setOrigin(0.5).setDepth(20);
+    this.nextGoalText = this.add.text(
+      360,
+      1026,
+      nextGoalTier === null
+        ? 'ALL PLANETS DISCOVERED'
+        : 'NEXT GOAL  ·  REACH ' + PLANET_TIERS[nextGoalTier].name.toUpperCase(),
+      {
+        fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#8feaff',
+        letterSpacing: 1.3,
+      },
+    ).setOrigin(0.5).setDepth(20);
   }
 
   createSoundToggle() {
@@ -263,6 +287,12 @@ export default class MenuScene extends Phaser.Scene {
     this.audioSystem?.setMusicEnabled(this.musicEnabled);
 
     this.bestScoreText?.setText('BEST  ' + saveData.bestScore.toLocaleString());
+    const bestPlanet = PLANET_TIERS[saveData.bestTier]?.name ?? PLANET_TIERS[0].name;
+    const nextGoalTier = getNextMilestoneTier(saveData.bestTier);
+    this.bestPlanetText?.setText('BEST PLANET  ·  ' + bestPlanet.toUpperCase());
+    this.nextGoalText?.setText(nextGoalTier === null
+      ? 'ALL PLANETS DISCOVERED'
+      : 'NEXT GOAL  ·  REACH ' + PLANET_TIERS[nextGoalTier].name.toUpperCase());
     this.soundIcon?.setText(this.soundEnabled ? '♪' : '×');
     this.soundIcon?.setColor(this.soundEnabled ? '#ffffff' : '#ff8b9e');
     this.musicToggleCircle?.setStrokeStyle(2, this.musicEnabled ? 0x62d8df : COLORS.panelEdge, 0.9);
@@ -293,6 +323,7 @@ export default class MenuScene extends Phaser.Scene {
     // the player has now seen the first-run instructions.
     this.audioSystem?.unlock();
     this.audioSystem?.uiClick();
+    this.registry.set('showFirstRunHint', !this.saveData.tutorialSeen);
     this.saveData = markTutorialSeen();
     this.scene.start('GameScene');
   }
