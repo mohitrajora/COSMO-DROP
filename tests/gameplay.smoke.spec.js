@@ -527,7 +527,8 @@ test('danger line gives a 1.5-second fresh-drop grace then requires 2.5 seconds 
   state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1));
   expect(state.gameOver).toBe(true);
   expect(state.gameOverOverlayVisible).toBe(true);
-  expect(state.audio.eventCounts.gameOver).toBe(1);
+  const audioAfterGameOver = await page.evaluate(() => window.__COSMO_TEST__.snapshot().audio);
+  expect(audioAfterGameOver.eventCounts.gameOver).toBe(1);
   expect(pageErrors).toEqual([]);
 });
 
