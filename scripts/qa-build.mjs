@@ -42,7 +42,7 @@ try {
   if (totalBytes >= MAX_TOTAL_BYTES) {
     throw new Error(
       'Upload bundle is ' + totalBytes + ' bytes (' + (totalBytes / 1024 / 1024).toFixed(2)
-      + ' MiB); project release limit is strictly below 5 MB.',
+      + ' MB); project release limit is strictly below 5 MB.',
     );
   }
 
