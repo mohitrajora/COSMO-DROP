@@ -73,6 +73,7 @@ export const GAME = {
     floorDustMinParticles: 4,
     floorDustMaxParticles: 8,
     floorContactMaxSpeed: 1.8,
+    floorContactGapPx: 28,
   },
   audio: {
     masterVolume: 0.82,
