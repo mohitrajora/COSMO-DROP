@@ -29,6 +29,15 @@ export const GAME = {
     rewardIntervalPoints: 2000,
     vacuumDurationMs: 280,
     vacuumStaggerMs: 18,
+    reviveRows: 2,
+    reviveRowRadiusFactor: 0.42,
+    reviveRowMaxGapPx: 52,
+    reviveAnimationMs: 230,
+  },
+  crazyGames: {
+    scriptLoadTimeoutMs: 1800,
+    initTimeoutMs: 4500,
+    adCallbackTimeoutMs: 30000,
   },
   danger: {
     lineY: 440,
