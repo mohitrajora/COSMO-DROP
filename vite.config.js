@@ -6,6 +6,7 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: false,
+    chunkSizeWarningLimit: 1400,
   },
   server: {
     host: '0.0.0.0',
