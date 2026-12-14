@@ -6,6 +6,25 @@
     <meta name="theme-color" content="#090d25" />
     <meta name="description" content="COSMO DROP — a cosmic drop-and-merge physics puzzle." />
     <title>COSMO DROP</title>
+    <script>
+      (() => {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('e2e') === '1') {
+          window.__CRAZY_GAMES_SDK_LOAD_PROMISE__ = Promise.resolve();
+          return;
+        }
+
+        const sdkScript = document.createElement('script');
+        sdkScript.src = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
+        sdkScript.async = true;
+        window.__CRAZY_GAMES_SDK_LOAD_PROMISE__ = new Promise((resolve) => {
+          const finish = () => resolve();
+          sdkScript.addEventListener('load', finish, { once: true });
+          sdkScript.addEventListener('error', finish, { once: true });
+        });
+        document.head.appendChild(sdkScript);
+      })();
+    </script>
     <style>
       :root { color-scheme: dark; background: #090d25; }
       * { box-sizing: border-box; }
