@@ -771,14 +771,14 @@ export default class GameScene extends Phaser.Scene {
     addPauseButton(48, 'RESTART', 0x344b8a, () => this.restartGame());
     addPauseButton(144, 'MENU', 0x283866, () => this.returnToMenu());
 
-    const hint = this.add.text(0, 220, 'P / ESC  ·  RESUME     R  ·  RESTART', {
+    const hint = this.add.text(0, 220, 'P / ESC  ·  RESUME     R  ·  RESTART     M  ·  MENU', {
       fontSize: '13px', fontStyle: 'bold', color: '#9ca9d6', letterSpacing: 0.7,
     }).setOrigin(0.5);
     group.add([shade, panel, title, subtitle, hint]);
-    // Add the buttons above the full-screen shade and panel.
+    // Order the full-screen shade, panel, buttons and labels from back to front.
     this.pauseOverlay = group;
-    group.sendToBack(shade);
     group.sendToBack(panel);
+    group.sendToBack(shade);
   }
 
   update() {
