@@ -29,7 +29,7 @@ async function enterGame(page, canvas, useTouch = false) {
   ).toBe(true);
 }
 
-async function installCrazyGamesStub(page, { muteAudio = false } = {}) {
+async function installCrazyGamesStub(page, { muteAudio = false, initDelayMs = 0 } = {}) {
   await page.addInitScript((settings) => {
     const mock = {
       calls: [],
@@ -41,7 +41,13 @@ async function installCrazyGamesStub(page, { muteAudio = false } = {}) {
     window.CrazyGames = {
       SDK: {
         environment: 'local',
-        init: async () => { mock.calls.push('init'); },
+        init: async () => {
+          mock.calls.push('init');
+          if (settings.initDelayMs > 0) {
+            await new Promise((resolve) => window.setTimeout(resolve, settings.initDelayMs));
+          }
+          mock.calls.push('init:finished');
+        },
         game: {
           settings: { muteAudio: Boolean(settings.muteAudio) },
           loadingStart: () => mock.calls.push('loadingStart'),
@@ -65,7 +71,7 @@ async function installCrazyGamesStub(page, { muteAudio = false } = {}) {
         },
       },
     };
-  }, { muteAudio });
+  }, { muteAudio, initDelayMs });
 }
 
 async function enterCrazyGamesGame(page, canvas, settings = {}) {
@@ -844,6 +850,52 @@ test('SHAKE uses the 1 keyboard shortcut and empty power-up buttons are visibly 
   expect(pageErrors).toEqual([]);
 });
 
+
+test('gameplay starts before a slow CrazyGames SDK initialization completes', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await installCrazyGamesStub(page, { initDelayMs: 2200 });
+
+  const canvas = page.locator('canvas');
+  const navigationStartedAt = Date.now();
+  await page.goto('/?e2e=1');
+  await expect(canvas).toBeVisible();
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__?.snapshot()?.activeSceneKeys?.includes('MenuScene')),
+  ).toBe(true);
+
+  expect(Date.now() - navigationStartedAt).toBeLessThan(1800);
+  expect(await page.evaluate(
+    () => window.__CRAZY_GAMES_MOCK__.calls.includes('init:finished'),
+  )).toBe(false);
+
+  await tapGamePoint(page, canvas, 360, 810);
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__?.snapshot()?.ready),
+    { timeout: 10000 },
+  ).toBe(true);
+  await page.evaluate(() => window.__COSMO_TEST__.awardTestPoints(10));
+
+  await expect.poll(
+    () => page.evaluate(() => window.__CRAZY_GAMES_MOCK__.calls.includes('init:finished')),
+    { timeout: 5000 },
+  ).toBe(true);
+  await expect.poll(
+    () => page.evaluate(() => window.__CRAZY_GAMES_MOCK__.calls.includes('gameplayStart')),
+  ).toBe(true);
+
+  const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  const calls = await page.evaluate(() => window.__CRAZY_GAMES_MOCK__.calls);
+  const saved = JSON.parse(await page.evaluate(
+    () => window.__CRAZY_GAMES_MOCK__.dataStore['cosmo-save-v1'],
+  ));
+  expect(state.crazyGames.ready).toBe(true);
+  expect(state.crazyGames.gameplayActive).toBe(true);
+  expect(calls.indexOf('loadingStart')).toBeGreaterThanOrEqual(0);
+  expect(calls.indexOf('loadingStop')).toBeGreaterThan(calls.indexOf('loadingStart'));
+  expect(saved.bestScore).toBeGreaterThanOrEqual(10);
+  expect(pageErrors).toEqual([]);
+});
 
 test('CrazyGames SDK initializes, reports lifecycle events, saves through Data Module and enforces portal mute', async ({ page }) => {
   const pageErrors = [];
