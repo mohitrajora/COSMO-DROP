@@ -31,6 +31,15 @@ COSMO DROP is a portrait 720×1280 drop-and-merge space puzzle built with Phaser
 - Existing `cosmo-best` records are migrated into the structured save without losing the high score.
 - Storage is guarded so restricted browser/iframe storage cannot crash gameplay.
 
+### Milestone 5 — Danger line, Game Over and pause
+- Dashed danger line at Y=440.
+- Freshly dropped planets are ignored for 1.5 seconds; only settled planets below the configured speed threshold count toward overflow.
+- A planet must remain continuously above the danger line for 2.5 seconds; leaving the line or moving too fast resets its timer.
+- The danger warning starts after 1 second, with a pulsing line and blinking overlapping planet.
+- Game Over presents final score, best score, a NEW BEST badge when earned, and working Play Again / Main Menu actions.
+- Pause provides separate Resume, Restart and Menu controls, with keyboard shortcuts.
+- Scene shutdown safely unregisters Matter listeners even when Phaser has already torn down the Matter world.
+
 ## Run locally
 
 ```bash
