@@ -61,6 +61,15 @@ export default class GameScene extends Phaser.Scene {
     this.muted = this.saveData.muted;
     this.musicEnabled = this.saveData.musicEnabled;
     this.audioSystem = null;
+    this.crazyGamesSDK = null;
+    this.reviveUsedThisRun = false;
+    this.reviveAttemptedThisRun = false;
+    this.reviveAdPending = false;
+    this.midgameAdPending = false;
+    this.environmentPaused = false;
+    this.reviveAdButton = null;
+    this.reviveAdLabel = null;
+    this.reviveStatusText = null;
     this.lastShakeAt = 0;
     this.floorContactCount = 0;
     this.hitStopTriggered = 0;
@@ -86,6 +95,7 @@ export default class GameScene extends Phaser.Scene {
     this.muted = this.saveData.muted;
     this.musicEnabled = this.saveData.musicEnabled;
     this.audioSystem = this.registry.get('audioSystem') ?? this.audioSystem;
+    this.crazyGamesSDK = this.registry.get('crazyGamesSDK') ?? this.crazyGamesSDK;
     this.audioSystem?.setMuted(this.muted);
     this.audioSystem?.setMusicEnabled(this.musicEnabled);
 
@@ -116,6 +126,14 @@ export default class GameScene extends Phaser.Scene {
     this.nextPowerUpRewardAt = GAME.powerUps.rewardIntervalPoints;
     this.powerUpRewardsEarned = 0;
     this.powerUpButtons = {};
+    this.reviveUsedThisRun = false;
+    this.reviveAttemptedThisRun = false;
+    this.reviveAdPending = false;
+    this.midgameAdPending = false;
+    this.environmentPaused = false;
+    this.reviveAdButton = null;
+    this.reviveAdLabel = null;
+    this.reviveStatusText = null;
     this.mergeCount = 0;
     this.supernovaCount = 0;
     this.floorContactCount = 0;
@@ -151,6 +169,7 @@ export default class GameScene extends Phaser.Scene {
       this.juice?.clear();
     });
     this.isReady = true;
+    this.crazyGamesSDK?.gameplayStart();
   }
 
   drawBackground() {
@@ -399,10 +418,11 @@ export default class GameScene extends Phaser.Scene {
     const handleUiTap = (event, point) => {
       if (this.gameOver) {
         this.lastGameOverTap = { x: point.x, y: point.y };
-        // Route taps to the two explicit Game Over controls as a fallback for
-        // touch devices where nested Container hit-testing can vary.
         event.preventDefault();
-        if (point.y >= 790 && point.y <= 866) {
+        if (point.y >= 730 && point.y < 795
+          && point.x >= 115 && point.x <= 605) {
+          this.watchAdToRevive();
+        } else if (point.y >= 790 && point.y <= 920) {
           if (point.x >= 115 && point.x <= 345) this.restartGame();
           else if (point.x >= 375 && point.x <= 605) this.returnToMenu();
         }
@@ -486,6 +506,10 @@ export default class GameScene extends Phaser.Scene {
     const onWindowBlur = () => {
       this.isAiming = false;
       this.activePointerId = null;
+      this.pauseForEnvironment();
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) this.pauseForEnvironment();
     };
 
     canvas.addEventListener('pointerdown', onPointerDown, { passive: false });
@@ -494,6 +518,7 @@ export default class GameScene extends Phaser.Scene {
     canvas.addEventListener('pointercancel', onPointerCancel, { passive: false });
     canvas.addEventListener('lostpointercapture', onLostCapture);
     window.addEventListener('blur', onWindowBlur);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const onKeyDown = (event) => {
       this.audioSystem?.unlock();
@@ -538,6 +563,7 @@ export default class GameScene extends Phaser.Scene {
       canvas.removeEventListener('pointercancel', onPointerCancel);
       canvas.removeEventListener('lostpointercapture', onLostCapture);
       window.removeEventListener('blur', onWindowBlur);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('keydown', onKeyDown);
     });
   }
@@ -667,6 +693,7 @@ export default class GameScene extends Phaser.Scene {
       this.newBestThisRun = true;
       this.bestText.setText(this.best.toLocaleString());
       this.saveData = saveBestScore(this.best);
+      this.crazyGamesSDK?.happyTime();
     }
 
     if (this.combo > 1) {
@@ -775,6 +802,7 @@ export default class GameScene extends Phaser.Scene {
     const award = this.scoreSystem.awardSupernova();
     this.applyScoreAward(award);
     this.audioSystem?.supernovaBoom();
+    this.crazyGamesSDK?.happyTime();
     this.cameras.main.flash(260, 255, 244, 224);
     this.cameras.main.shake(620, 0.032);
 
@@ -988,13 +1016,21 @@ export default class GameScene extends Phaser.Scene {
     if (!this.muted) this.audioSystem?.uiClick();
   }
 
-  togglePause() {
+  pauseForEnvironment() {
+    if (this.paused || this.gameOver || this.pendingSceneAction) return;
+    this.environmentPaused = true;
+    this.togglePause({ notifySDK: false, playSound: false });
+  }
+
+  togglePause({ notifySDK = true, playSound = true } = {}) {
     if (this.gameOver) return;
-    this.audioSystem?.uiClick();
+    if (playSound) this.audioSystem?.uiClick();
 
     if (this.paused) {
       this.paused = false;
+      this.environmentPaused = false;
       if (!this.hitStopActive) this.matter.world.resume();
+      if (notifySDK) this.crazyGamesSDK?.gameplayStart();
       this.pauseButtonText?.setText('Ⅱ');
       this.pauseOverlay?.destroy(true);
       this.pauseOverlay = null;
@@ -1003,6 +1039,7 @@ export default class GameScene extends Phaser.Scene {
 
     this.paused = true;
     this.matter.world.pause();
+    if (notifySDK) this.crazyGamesSDK?.gameplayStop();
     this.pauseButtonText?.setText('▶');
 
     const group = this.add.container(360, 640).setDepth(120);
@@ -1225,6 +1262,7 @@ export default class GameScene extends Phaser.Scene {
     if (this.gameOver) return;
 
     this.gameOver = true;
+    this.crazyGamesSDK?.gameplayStop();
     this.dropping = false;
     this.pendingDrops.length = 0;
     this.isAiming = false;
@@ -1244,9 +1282,9 @@ export default class GameScene extends Phaser.Scene {
 
     const overlay = this.add.container(360, 640).setDepth(140);
     const shade = this.add.rectangle(0, 0, W, H, 0x030716, 0.88);
-    const panel = this.add.rectangle(0, 0, 540, 520, 0x171d49, 1)
+    const panel = this.add.rectangle(0, 0, 560, 600, 0x171d49, 1)
       .setStrokeStyle(3, 0x8d7cff, 0.95);
-    const topGlow = this.add.rectangle(0, -246, 460, 3, 0xff708d, 0.9);
+    const topGlow = this.add.rectangle(0, -286, 480, 3, 0xff708d, 0.9);
     const title = this.add.text(0, -176, 'GAME OVER', {
       fontSize: '52px', fontStyle: 'bold', color: '#ffffff',
       letterSpacing: 3, shadow: { color: '#ff5477', blur: 18, fill: true },
@@ -1260,43 +1298,59 @@ export default class GameScene extends Phaser.Scene {
     const scoreValue = this.add.text(0, 8, this.score.toLocaleString(), {
       fontSize: '58px', fontStyle: 'bold', color: '#ffffff',
     }).setOrigin(0.5);
-    const bestValue = this.add.text(0, 88, 'BEST  ' + this.best.toLocaleString(), {
+    const bestValue = this.add.text(0, 42, 'BEST  ' + this.best.toLocaleString(), {
       fontSize: '23px', fontStyle: 'bold', color: '#ffd978', letterSpacing: 1.5,
     }).setOrigin(0.5);
     const newBestBadge = this.newBestThisRun
-      ? this.add.rectangle(0, 128, 154, 34, 0x8a5c20, 1).setStrokeStyle(1, 0xffdf83, 1)
+      ? this.add.rectangle(0, 82, 154, 32, 0x8a5c20, 1).setStrokeStyle(1, 0xffdf83, 1)
       : null;
     const newBestText = this.newBestThisRun
-      ? this.add.text(0, 128, 'NEW BEST!', {
+      ? this.add.text(0, 82, 'NEW BEST!', {
         fontSize: '17px', fontStyle: 'bold', color: '#fff1b8', letterSpacing: 1.5,
       }).setOrigin(0.5)
       : null;
     this.newBestBadge = newBestText;
+    this.reviveAdButton = null;
+    this.reviveAdLabel = null;
+    this.reviveStatusText = null;
+    if (this.crazyGamesSDK?.isAdsAvailable && !this.reviveAttemptedThisRun) {
+      this.reviveAdButton = this.add.rectangle(0, 145, 470, 52, 0x176a78, 1)
+        .setStrokeStyle(2, 0x8feaff, 1)
+        .setInteractive({ useHandCursor: true });
+      this.reviveAdButton.on('pointerdown', () => this.watchAdToRevive());
+      this.reviveAdLabel = this.add.text(0, 145, 'WATCH AD TO REVIVE', {
+        fontSize: '20px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 1,
+      }).setOrigin(0.5).setDepth(1);
+      this.reviveStatusText = this.add.text(0, 182, 'CLEAR THE TOP TWO LAYERS', {
+        fontSize: '13px', fontStyle: 'bold', color: '#8feaff', letterSpacing: 1.2,
+      }).setOrigin(0.5);
+    }
 
-    const restartButton = this.add.rectangle(-130, 188, 230, 76, 0x5543b5, 1)
+    const restartButton = this.add.rectangle(-130, 218, 230, 76, 0x5543b5, 1)
       .setStrokeStyle(2, 0xa897ff, 1)
       .setInteractive({ useHandCursor: true });
     restartButton.on('pointerdown', () => this.restartGame());
     restartButton.on('pointerover', () => restartButton.setFillStyle(0x6651cc, 1));
     restartButton.on('pointerout', () => restartButton.setFillStyle(0x5543b5, 1));
-    const restartText = this.add.text(-130, 188, 'PLAY AGAIN', {
+    const restartText = this.add.text(-130, 218, 'PLAY AGAIN', {
       fontSize: '22px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 1,
     }).setOrigin(0.5).setDepth(1);
-    const menuButton = this.add.rectangle(130, 188, 230, 76, 0x283866, 1)
+    const menuButton = this.add.rectangle(130, 218, 230, 76, 0x283866, 1)
       .setStrokeStyle(2, 0x7185c8, 1)
       .setInteractive({ useHandCursor: true });
     menuButton.on('pointerdown', () => this.returnToMenu());
     menuButton.on('pointerover', () => menuButton.setFillStyle(0x344b8a, 1));
     menuButton.on('pointerout', () => menuButton.setFillStyle(0x283866, 1));
-    const menuText = this.add.text(130, 188, 'MAIN MENU', {
+    const menuText = this.add.text(130, 218, 'MAIN MENU', {
       fontSize: '22px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 1,
     }).setOrigin(0.5).setDepth(1);
-    const hint = this.add.text(0, 246, 'ENTER / SPACE / R  ·  PLAY AGAIN     ESC / M  ·  MENU', {
+    const hint = this.add.text(0, 282, 'ENTER / SPACE / R  ·  PLAY AGAIN     ESC / M  ·  MENU', {
       fontSize: '14px', fontStyle: 'bold', color: '#9ca9d6', letterSpacing: 1,
     }).setOrigin(0.5);
 
     overlay.add([shade, panel, topGlow, title, subtitle, scoreLabel, scoreValue, bestValue,
       ...(newBestBadge ? [newBestBadge, newBestText] : []),
+      ...(this.reviveAdButton ? [this.reviveAdButton, this.reviveAdLabel, this.reviveStatusText] : []),
       restartButton, restartText, menuButton, menuText, hint]);
     // Keep hit testing on the two actual buttons. A full-screen interactive
     // parent can steal pointer events from nested Phaser button objects.
@@ -1304,15 +1358,154 @@ export default class GameScene extends Phaser.Scene {
     this.gameOverPlanetId = planet?.body?.id ?? null;
   }
 
+  watchAdToRevive() {
+    if (!this.gameOver || this.reviveAttemptedThisRun || this.reviveAdPending
+      || !this.crazyGamesSDK?.isAdsAvailable) return;
+    this.reviveAttemptedThisRun = true;
+    this.reviveAdPending = true;
+    this.reviveAdButton?.disableInteractive().setFillStyle(0x303650, 1);
+    this.reviveAdLabel?.setText('LOADING AD...');
+    this.reviveStatusText?.setText('WAITING FOR REWARDED VIDEO');
+
+    this.crazyGamesSDK.requestAd('rewarded', {
+      onStarted: () => this.audioSystem?.setAdPlaying(true),
+      onFinishedOrError: () => this.audioSystem?.setAdPlaying(false),
+    }).then((result) => {
+      this.reviveAdPending = false;
+      if (result.status === 'finished') {
+        this.reviveFromReward();
+        return;
+      }
+      this.reviveStatusText?.setText('AD UNAVAILABLE — NO REVIVE GRANTED');
+      this.reviveAdButton?.setVisible(false);
+      this.reviveAdLabel?.setVisible(false);
+    }).catch(() => {
+      this.reviveAdPending = false;
+      this.audioSystem?.setAdPlaying(false);
+      this.reviveStatusText?.setText('AD UNAVAILABLE — NO REVIVE GRANTED');
+      this.reviveAdButton?.setVisible(false);
+      this.reviveAdLabel?.setVisible(false);
+    });
+  }
+
+  getTopReviveLayers() {
+    const candidates = [...this.planets.values()]
+      .filter((planet) => {
+        const radius = PLANET_TIERS[planet?.level]?.r ?? 0;
+        return planet?.active && planet.body && !planet.consumed
+          && planet.y - radius < DANGER_Y;
+      })
+      .sort((a, b) => a.y - b.y);
+
+    const rows = [];
+    for (const planet of candidates) {
+      const radius = PLANET_TIERS[planet.level]?.r ?? 0;
+      let row = rows.find((candidate) => {
+        const tolerance = Math.min(
+          GAME.powerUps.reviveRowMaxGapPx,
+          Math.max(24, (candidate.radius + radius) * GAME.powerUps.reviveRowRadiusFactor * 2.5),
+        );
+        return Math.abs(candidate.y - planet.y) <= tolerance;
+      });
+      if (!row) {
+        row = { y: planet.y, radius, planets: [] };
+        rows.push(row);
+      }
+      row.planets.push(planet);
+      row.y = row.planets.reduce((sum, item) => sum + item.y, 0) / row.planets.length;
+      row.radius = Math.max(row.radius, radius);
+    }
+    return rows.slice(0, GAME.powerUps.reviveRows).flatMap((row) => row.planets);
+  }
+
+  reviveFromReward() {
+    if (!this.gameOver || !this.reviveAttemptedThisRun || this.reviveUsedThisRun) return;
+    this.reviveUsedThisRun = true;
+    this.reviveAdPending = false;
+
+    const targets = this.getTopReviveLayers();
+    targets.forEach((planet, index) => {
+      planet.consumed = true;
+      this.planets.delete(planet.body.id);
+      planet.juiceTween?.stop();
+      planet.juiceTween = null;
+      planet.juiceAnimating = false;
+      this.matter.world.remove(planet.body);
+      const visual = planet.juiceVisual?.active ? planet.juiceVisual : planet;
+      this.tweens.add({
+        targets: visual,
+        x: W / 2,
+        y: DANGER_Y - 28,
+        alpha: 0,
+        scale: 0.08,
+        delay: index * 18,
+        duration: GAME.powerUps.reviveAnimationMs,
+        ease: 'Cubic.In',
+        onComplete: () => planet.destroy(),
+      });
+    });
+
+    this.gameOver = false;
+    this.paused = false;
+    this.pendingSceneAction = null;
+    this.restartRequested = false;
+    this.matter.world.resume();
+    this.gameOverOverlay?.destroy(true);
+    this.gameOverOverlay = null;
+    this.reviveAdButton = null;
+    this.reviveAdLabel = null;
+    this.reviveStatusText = null;
+    this.gameOverPlanetId = null;
+    for (const planet of this.planets.values()) {
+      planet.dangerSince = null;
+      planet.setAlpha(1);
+    }
+    this.dangerWarningActive = false;
+    this.overflowingPlanetCount = 0;
+    this.longestOverflowMs = 0;
+    this.dangerGraphics?.setAlpha(1);
+    this.dangerLabel?.setAlpha(1);
+    this.dangerWarningText?.setVisible(false).setAlpha(1);
+    this.preview?.setVisible(true);
+    this.updateAimGuide();
+    this.audioSystem?.uiClick();
+    this.showFloatingText(W / 2, 340, 'REVIVED!', '#8feaff');
+    this.crazyGamesSDK?.gameplayStart();
+  }
+
   restartGame() {
-    if ((!this.gameOver && !this.paused) || this.restartRequested || this.pendingSceneAction) return;
+    if ((!this.gameOver && !this.paused) || this.restartRequested
+      || this.pendingSceneAction || this.midgameAdPending || this.reviveAdPending) return;
     this.audioSystem?.uiClick();
     this.restartRequested = true;
+
+    if (this.gameOver && this.crazyGamesSDK?.isAdsAvailable) {
+      this.midgameAdPending = true;
+      this.crazyGamesSDK.requestAd('midgame', {
+        onStarted: () => this.audioSystem?.setAdPlaying(true),
+        onFinishedOrError: () => this.audioSystem?.setAdPlaying(false),
+      }).then(() => {
+        this.midgameAdPending = false;
+        if (this.gameOver && !this.pendingSceneAction) {
+          this.pendingSceneAction = 'restart';
+        }
+      }).catch(() => {
+        this.midgameAdPending = false;
+        this.audioSystem?.setAdPlaying(false);
+        if (this.gameOver && !this.pendingSceneAction) {
+          this.pendingSceneAction = 'restart';
+        }
+      });
+      return;
+    }
+
     this.pendingSceneAction = 'restart';
   }
 
   returnToMenu() {
-    if ((!this.gameOver && !this.paused) || this.menuRequested || this.pendingSceneAction) return;
+    if ((!this.gameOver && !this.paused) || this.menuRequested || this.pendingSceneAction
+      || this.reviveAdPending) return;
+    this.crazyGamesSDK?.gameplayStop();
     this.audioSystem?.uiClick();
     this.menuRequested = true;
     this.pendingSceneAction = 'menu';
