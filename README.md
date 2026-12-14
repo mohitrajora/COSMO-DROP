@@ -65,6 +65,18 @@ COSMO DROP is a portrait 720×1280 drop-and-merge space puzzle built with Phaser
 - VACUUM removes every Stardust and Asteroid (Tier 1 and Tier 2) planet without awarding points, with a visual suction effect; it uses keyboard shortcut `2`.
 - Power-up buttons update their charge counters and visibly grey out when empty.
 
+### Milestone 9 — CrazyGames SDK v3
+- Loads the official SDK v3 script and initializes it before creating the game; if the SDK is missing, disabled or fails to initialize, local gameplay continues normally.
+- Calls loadingStart during boot and loadingStop when the menu is ready.
+- Reports gameplayStart/gameplayStop at game start, manual pause/resume, game over and return to menu. Window blur and tab hiding still auto-pause locally without duplicating portal focus events.
+- Calls happytime on a new best score and on Supernova.
+- Requests a midgame ad only from Play Again after Game Over. The SDK controls its own three-minute cooldown; ad callbacks, errors and timeouts all return safely to a fresh run.
+- Adds WATCH AD TO REVIVE on Game Over when rewarded ads are available. Only adFinished grants the revive; it removes the top two rows above the danger line and resumes the same run. Failed, unavailable or timed-out ads never grant a reward.
+- Uses the CrazyGames Data Module as the primary save store when enabled, with a guarded migration of existing local progress and localStorage fallback when the SDK/data module is unavailable.
+- Respects the portal muteAudio setting as an override of the game's own sound toggle and suspends/resumes audio around video ads.
+
+**CrazyGames submission setup:** enable the Progress Save / Data Module option in the submission flow. If it remains disabled, the SDK throws and the game falls back to localStorage. Validate ads and progress saves in the CrazyGames Preview tool before publishing.
+
 ## Run locally
 
 ```bash
@@ -88,7 +100,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The Playwright suite covers physics, mouse/touch/keyboard controls, rapid clicks, all 11 tier textures, simultaneous merges, chain reactions, Supernova, scoring and combo rules, power-up reward thresholds and caps, SHAKE/VACUUM shortcuts and behavior, disabled power-up states, HUD count-up, and save persistence.
+The Playwright suite covers physics, mouse/touch/keyboard controls, rapid clicks, all 11 tier textures, simultaneous merges, chain reactions, Supernova, scoring and combo rules, power-up reward thresholds and caps, SHAKE/VACUUM shortcuts and behavior, disabled power-up states, CrazyGames SDK lifecycle and data persistence, portal mute priority, midgame-ad restart, rewarded revive success/failure, HUD count-up, and save persistence.
 
 ## Deployment
 
