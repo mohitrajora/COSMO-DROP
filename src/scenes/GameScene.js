@@ -51,8 +51,11 @@ export default class GameScene extends Phaser.Scene {
     this.gameOverOverlay = null;
     this.restartRequested = false;
     this.paused = false;
-    this.shakes = 1;
-    this.vacuums = 1;
+    this.shakes = GAME.powerUps.startingCharges;
+    this.vacuums = GAME.powerUps.startingCharges;
+    this.nextPowerUpRewardAt = GAME.powerUps.rewardIntervalPoints;
+    this.powerUpRewardsEarned = 0;
+    this.powerUpButtons = {};
     this.combo = 0;
     this.lastMergeAt = null;
     this.muted = this.saveData.muted;
@@ -108,8 +111,11 @@ export default class GameScene extends Phaser.Scene {
     this.testDangerSpeedOverride = null;
     this.testDangerSpawnClock = 0;
     this.testDangerElapsedMs = 0;
-    this.shakes = 1;
-    this.vacuums = 1;
+    this.shakes = GAME.powerUps.startingCharges;
+    this.vacuums = GAME.powerUps.startingCharges;
+    this.nextPowerUpRewardAt = GAME.powerUps.rewardIntervalPoints;
+    this.powerUpRewardsEarned = 0;
+    this.powerUpButtons = {};
     this.mergeCount = 0;
     this.supernovaCount = 0;
     this.floorContactCount = 0;
@@ -356,8 +362,10 @@ export default class GameScene extends Phaser.Scene {
   }
 
   createPowerButtons() {
+    this.powerUpButtons = {};
     this.makePill(205, 1180, 'SHAKE', this.shakes);
     this.makePill(515, 1180, 'VACUUM', this.vacuums);
+    this.updatePowerUpButtonStates();
     this.instructionText = this.add.text(360, 1250, 'DRAG TO AIM  ·  RELEASE TO DROP', {
       fontSize: '16px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 2,
     }).setOrigin(0.5).setDepth(22);
@@ -493,18 +501,20 @@ export default class GameScene extends Phaser.Scene {
       this.lastKeyCode = event.code;
       const code = event.code;
       const isDropKey = code === 'Space' || code === 'ArrowDown' || code === 'Enter';
+      const isShakeKey = code === 'Digit1' || code === 'Numpad1';
+      const isVacuumKey = code === 'Digit2' || code === 'Numpad2';
       const isPauseKey = code === 'Escape' || code === 'KeyP';
       const isMuteKey = code === 'KeyM';
       const isRestartKey = code === 'KeyR';
       const isMenuKey = code === 'KeyM' || code === 'Escape';
-      if (isDropKey || this.gameOver || this.paused) event.preventDefault();
+      if (isDropKey || isShakeKey || isVacuumKey || this.gameOver || this.paused) event.preventDefault();
       if (this.gameOver) {
         if (event.repeat) return;
         if (isRestartKey || code === 'Enter' || code === 'Space') this.restartGame();
         else if (isMenuKey) this.returnToMenu();
         return;
       }
-      if (event.repeat && (isDropKey || isPauseKey || isMuteKey || isRestartKey)) return;
+      if (event.repeat && (isDropKey || isShakeKey || isVacuumKey || isPauseKey || isMuteKey || isRestartKey)) return;
       if (this.paused) {
         if (isPauseKey) this.togglePause();
         else if (isRestartKey) this.restartGame();
@@ -513,6 +523,8 @@ export default class GameScene extends Phaser.Scene {
       }
       if (isPauseKey) { this.togglePause(); return; }
       if (isMuteKey) { this.toggleSound(); return; }
+      if (isShakeKey) { this.useShake(); return; }
+      if (isVacuumKey) { this.useVacuum(); return; }
       if (code === 'ArrowLeft' || code === 'KeyA') this.setAimX(this.aimX - 24);
       else if (code === 'ArrowRight' || code === 'KeyD') this.setAimX(this.aimX + 24);
       else if (isDropKey) this.dropPlanet(this.aimX);
@@ -648,6 +660,7 @@ export default class GameScene extends Phaser.Scene {
     this.score = award.score;
     this.best = award.best;
     this.combo = this.scoreSystem.combo;
+    this.awardPowerUpRewards(this.score);
     this.animateScoreCountUp();
 
     if (award.newBest) {
@@ -810,11 +823,93 @@ export default class GameScene extends Phaser.Scene {
   makePill(x, y, label, count) {
     const bg = this.add.rectangle(x, y, 270, 76, 0x4434a0, 1).setStrokeStyle(2, 0x9079ff, 1).setDepth(20);
     bg.setRadius?.(38);
-    this.add.text(x - 12, y, label, { fontSize: '26px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 2 }).setOrigin(0.5).setDepth(21);
-    this.add.circle(x + 68, y, 18, 0xffd64e).setDepth(21);
-    const number = this.add.text(x + 68, y, String(count), { fontSize: '20px', fontStyle: 'bold', color: '#28214c' }).setOrigin(0.5).setDepth(22);
-    if (label === 'SHAKE') this.shakeCount = number;
-    if (label === 'VACUUM') this.vacuumCount = number;
+    const labelText = this.add.text(x - 12, y, label, {
+      fontSize: '26px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 2,
+    }).setOrigin(0.5).setDepth(21);
+    const badge = this.add.circle(x + 68, y, 18, 0xffd64e).setDepth(21);
+    const number = this.add.text(x + 68, y, String(count), {
+      fontSize: '20px', fontStyle: 'bold', color: '#28214c',
+    }).setOrigin(0.5).setDepth(22);
+    const type = label === 'SHAKE' ? 'shake' : 'vacuum';
+    this.powerUpButtons[type] = { background: bg, label: labelText, badge, count: number };
+    if (type === 'shake') this.shakeCount = number;
+    if (type === 'vacuum') this.vacuumCount = number;
+  }
+
+  updatePowerUpButtonStates() {
+    const buttons = [
+      { type: 'shake', charges: this.shakes },
+      { type: 'vacuum', charges: this.vacuums },
+    ];
+    for (const item of buttons) {
+      const button = this.powerUpButtons?.[item.type];
+      if (!button) continue;
+      const disabled = item.charges <= 0;
+      button.count.setText(String(item.charges));
+      button.background.setFillStyle(disabled ? 0x303650 : 0x4434a0, 1);
+      button.background.setStrokeStyle(2, disabled ? 0x59617a : 0x9079ff, disabled ? 0.7 : 1);
+      button.label.setColor(disabled ? '#8790aa' : '#ffffff');
+      button.badge.setFillStyle(disabled ? 0x65708b : 0xffd64e, 1);
+      button.count.setColor(disabled ? '#e0e3eb' : '#28214c');
+      button.background.setAlpha(disabled ? 0.62 : 1);
+      button.label.setAlpha(disabled ? 0.68 : 1);
+      button.badge.setAlpha(disabled ? 0.62 : 1);
+      button.count.setAlpha(disabled ? 0.72 : 1);
+      button.disabled = disabled;
+    }
+  }
+
+  getPowerUpSnapshot() {
+    const buttonState = (type, charges) => ({
+      disabled: charges <= 0,
+      alpha: this.powerUpButtons?.[type]?.background?.alpha ?? null,
+      backgroundColor: this.powerUpButtons?.[type]?.background?.fillColor ?? null,
+    });
+    return {
+      shakes: this.shakes,
+      vacuums: this.vacuums,
+      maxCharges: GAME.powerUps.maxCharges,
+      nextRewardAt: this.nextPowerUpRewardAt,
+      rewardsEarned: this.powerUpRewardsEarned,
+      buttons: {
+        shake: buttonState('shake', this.shakes),
+        vacuum: buttonState('vacuum', this.vacuums),
+      },
+    };
+  }
+
+  addPowerUpCharge(type) {
+    if (type === 'shake') {
+      if (this.shakes >= GAME.powerUps.maxCharges) return false;
+      this.shakes += 1;
+    } else if (type === 'vacuum') {
+      if (this.vacuums >= GAME.powerUps.maxCharges) return false;
+      this.vacuums += 1;
+    } else {
+      return false;
+    }
+    this.updatePowerUpButtonStates();
+    return true;
+  }
+
+  awardPowerUpRewards(score) {
+    const interval = GAME.powerUps.rewardIntervalPoints;
+    while (score >= this.nextPowerUpRewardAt) {
+      // Advance the threshold even when both power-ups are capped. Capped
+      // rewards are discarded rather than banked for a later spend.
+      this.nextPowerUpRewardAt += interval;
+      const eligible = [];
+      if (this.shakes < GAME.powerUps.maxCharges) eligible.push('shake');
+      if (this.vacuums < GAME.powerUps.maxCharges) eligible.push('vacuum');
+      if (eligible.length === 0) continue;
+
+      const type = eligible[Phaser.Math.Between(0, eligible.length - 1)];
+      if (!this.addPowerUpCharge(type)) continue;
+      this.powerUpRewardsEarned += 1;
+      const label = type === 'shake' ? 'SHAKE' : 'VACUUM';
+      const color = type === 'shake' ? '#8feaff' : '#c5a4ff';
+      this.showFloatingText(W / 2, 965, `${label} +1 CHARGE`, color);
+    }
   }
 
   useShake() {
@@ -826,7 +921,7 @@ export default class GameScene extends Phaser.Scene {
     }
 
     this.shakes -= 1;
-    this.shakeCount.setText(String(this.shakes));
+    this.updatePowerUpButtonStates();
     this.lastShakeAt = this.time.now;
     this.cameras.main.shake(420, 0.012);
     this.juice?.emitBurst(W / 2, BOX.bottom - 80, '#8feaff', 3);
@@ -843,13 +938,40 @@ export default class GameScene extends Phaser.Scene {
 
   useVacuum() {
     if (this.vacuums < 1 || this.paused || this.gameOver) return;
+    const candidates = [...this.planets.values()].filter((planet) =>
+      planet?.active && planet.body && (planet.level === 0 || planet.level === 1),
+    );
+    if (candidates.length === 0) {
+      this.showFloatingText(W / 2, 900, 'NO SMALL PLANETS TO VACUUM', '#c5a4ff');
+      return;
+    }
+
     this.vacuums -= 1;
-    this.vacuumCount.setText(String(this.vacuums));
-    const candidates = [...this.planets.values()].filter((p) => p.active).sort((a, b) => a.level - b.level);
+    this.updatePowerUpButtonStates();
     this.audioSystem?.powerUp('vacuum');
-    candidates.slice(0, 3).forEach((p) => {
-      this.planets.delete(p.body.id);
-      this.tweens.add({ targets: p, alpha: 0, scale: 0, duration: 250, onComplete: () => p.destroy() });
+    candidates.forEach((planet, index) => {
+      planet.consumed = true;
+      this.planets.delete(planet.body.id);
+      planet.juiceTween?.stop();
+      planet.juiceTween = null;
+      planet.juiceAnimating = false;
+      this.juice?.emitBurst(planet.x, planet.y, PLANET_TIERS[planet.level].accent, 4);
+
+      // Remove the Matter body immediately; animate only its visual so it
+      // cannot block other planets while being pulled into the Vacuum button.
+      this.matter.world.remove(planet.body);
+      const visual = planet.juiceVisual?.active ? planet.juiceVisual : planet;
+      this.tweens.add({
+        targets: visual,
+        x: 515,
+        y: 1180,
+        alpha: 0,
+        scale: 0.12,
+        duration: GAME.powerUps.vacuumDurationMs,
+        delay: index * GAME.powerUps.vacuumStaggerMs,
+        ease: 'Cubic.In',
+        onComplete: () => planet.destroy(),
+      });
     });
   }
 

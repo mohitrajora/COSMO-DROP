@@ -23,6 +23,13 @@ export const GAME = {
     floatingTextDurationMs: 850,
     floatingTextRisePx: 55,
   },
+  powerUps: {
+    startingCharges: 1,
+    maxCharges: 3,
+    rewardIntervalPoints: 2000,
+    vacuumDurationMs: 280,
+    vacuumStaggerMs: 18,
+  },
   danger: {
     lineY: 440,
     freshDropGraceMs: 1500,

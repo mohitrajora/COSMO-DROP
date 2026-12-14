@@ -40,13 +40,6 @@ COSMO DROP is a portrait 720×1280 drop-and-merge space puzzle built with Phaser
 - Pause provides separate Resume, Restart and Menu controls, with keyboard shortcuts.
 - Scene shutdown safely unregisters Matter listeners even when Phaser has already torn down the Matter world.
 
-### Milestone 7 — Audio system
-- Added a shared Web Audio manager with separate master, SFX and music gain stages.
-- Added synthesized drop whoosh, size-scaled floor thud, pentatonic merge pop, combo chime, power-up cues, Supernova boom, descending Game Over tones and UI clicks.
-- Added an optional generative ambient pad with a looping chord progression and an independent menu toggle.
-- AudioContext creation/resume is tied to user input; mute and music settings persist separately.
-- Audio suspends on tab hiding, window blur and ad playback; `setAdPlaying()` is ready for the CrazyGames SDK milestone.
-
 ### Milestone 6 — Juice pass
 - Added bounded particle, impact-ring and floating-text pools.
 - Added an elastic spawn pop and visual-only merge squash/stretch using separate images above unchanged Matter bodies.
@@ -56,6 +49,21 @@ COSMO DROP is a portrait 720×1280 drop-and-merge space puzzle built with Phaser
 - Added one-time floor-contact dust puffs and a size-scaled synthesized thud.
 - Added a 60 ms Matter hit-stop on Supernova.
 - Kept all particle and floating-text counts bounded for predictable performance.
+
+### Milestone 7 — Audio system
+- Added a shared Web Audio manager with separate master, SFX and music gain stages.
+- Added synthesized drop whoosh, size-scaled floor thud, pentatonic merge pop, combo chime, power-up cues, Supernova boom, descending Game Over tones and UI clicks.
+- Added an optional generative ambient pad with a looping chord progression and an independent menu toggle.
+- AudioContext creation/resume is tied to user input; mute and music settings persist separately.
+- Audio suspends on tab hiding, window blur and ad playback; `setAdPlaying()` is ready for the CrazyGames SDK milestone.
+
+
+### Milestone 8 — Power-ups
+- SHAKE and VACUUM start with one charge each; each type is capped at three charges.
+- Every 2,000 points awards one random charge among power-ups that are not at cap. Rewards reached while both power-ups are capped are discarded.
+- SHAKE applies an impulse to all active planets and uses keyboard shortcut `1`.
+- VACUUM removes every Stardust and Asteroid (Tier 1 and Tier 2) planet without awarding points, with a visual suction effect; it uses keyboard shortcut `2`.
+- Power-up buttons update their charge counters and visibly grey out when empty.
 
 ## Run locally
 
@@ -80,7 +88,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The Playwright suite covers physics, mouse/touch/keyboard controls, rapid clicks, all 11 tier textures, simultaneous merges, chain reactions, Supernova, scoring and combo rules, HUD count-up, and save persistence.
+The Playwright suite covers physics, mouse/touch/keyboard controls, rapid clicks, all 11 tier textures, simultaneous merges, chain reactions, Supernova, scoring and combo rules, power-up reward thresholds and caps, SHAKE/VACUUM shortcuts and behavior, disabled power-up states, HUD count-up, and save persistence.
 
 ## Deployment
 

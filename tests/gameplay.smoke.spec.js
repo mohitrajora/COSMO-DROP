@@ -709,3 +709,88 @@ test('touch tap creates a planet on a phone-sized viewport', async ({ browser })
   expect(pageErrors).toEqual([]);
   await context.close();
 });
+
+test('power-up rewards arrive at every 2,000-point threshold and never exceed three charges', async ({ page }) => {
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  let powerUps = await page.evaluate(() => window.__COSMO_TEST__.snapshot().powerUps);
+  expect(powerUps.shakes).toBe(1);
+  expect(powerUps.vacuums).toBe(1);
+  expect(powerUps.nextRewardAt).toBe(2000);
+  expect(powerUps.rewardsEarned).toBe(0);
+
+  await page.evaluate(() => window.__COSMO_TEST__.awardTestPoints(1999));
+  powerUps = await page.evaluate(() => window.__COSMO_TEST__.snapshot().powerUps);
+  expect(powerUps.rewardsEarned).toBe(0);
+  expect(powerUps.shakes + powerUps.vacuums).toBe(2);
+
+  await page.evaluate(() => window.__COSMO_TEST__.awardTestPoints(1));
+  powerUps = await page.evaluate(() => window.__COSMO_TEST__.snapshot().powerUps);
+  expect(powerUps.rewardsEarned).toBe(1);
+  expect(powerUps.shakes + powerUps.vacuums).toBe(3);
+  expect(powerUps.nextRewardAt).toBe(4000);
+
+  await page.evaluate(() => window.__COSMO_TEST__.awardTestPoints(4000));
+  powerUps = await page.evaluate(() => window.__COSMO_TEST__.snapshot().powerUps);
+  expect(powerUps.rewardsEarned).toBe(3);
+  expect(powerUps.shakes + powerUps.vacuums).toBe(5);
+  expect(powerUps.shakes).toBeLessThanOrEqual(3);
+  expect(powerUps.vacuums).toBeLessThanOrEqual(3);
+  expect(powerUps.nextRewardAt).toBe(8000);
+
+  await page.evaluate(() => window.__COSMO_TEST__.setPowerUpCharges(3, 3));
+  await page.evaluate(() => window.__COSMO_TEST__.awardTestPoints(2000));
+  powerUps = await page.evaluate(() => window.__COSMO_TEST__.snapshot().powerUps);
+  expect(powerUps.shakes).toBe(3);
+  expect(powerUps.vacuums).toBe(3);
+  expect(powerUps.rewardsEarned).toBe(3);
+  expect(powerUps.nextRewardAt).toBe(10000);
+  expect(powerUps.buttons.shake.disabled).toBe(false);
+  expect(powerUps.buttons.vacuum.disabled).toBe(false);
+});
+
+test('VACUUM removes every Tier 1 and Tier 2 planet using the 2 keyboard shortcut', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  await page.evaluate(() => window.__COSMO_TEST__.spawnPowerUpTestPlanets());
+  await canvas.evaluate((element) => element.focus());
+  await page.keyboard.press('2');
+
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount),
+  ).toBe(2);
+  await page.waitForTimeout(380);
+
+  const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.planetLevels.sort()).toEqual([2, 3]);
+  expect(state.score).toBe(0);
+  expect(state.powerUps.vacuums).toBe(0);
+  expect(state.powerUps.buttons.vacuum.disabled).toBe(true);
+  expect(state.powerUps.buttons.vacuum.alpha).toBeLessThan(1);
+  expect(pageErrors).toEqual([]);
+});
+
+test('SHAKE uses the 1 keyboard shortcut and empty power-up buttons are visibly disabled', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  await page.evaluate(() => window.__COSMO_TEST__.spawnPowerUpTestPlanets());
+  await canvas.evaluate((element) => element.focus());
+  await page.keyboard.press('1');
+
+  let powerUps = await page.evaluate(() => window.__COSMO_TEST__.snapshot().powerUps);
+  expect(powerUps.shakes).toBe(0);
+  expect(powerUps.buttons.shake.disabled).toBe(true);
+  expect(powerUps.buttons.shake.alpha).toBeLessThan(1);
+
+  await page.keyboard.press('1');
+  powerUps = await page.evaluate(() => window.__COSMO_TEST__.snapshot().powerUps);
+  expect(powerUps.shakes).toBe(0);
+  expect(pageErrors).toEqual([]);
+});

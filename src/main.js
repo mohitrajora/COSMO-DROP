@@ -137,6 +137,7 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         nextLevel: scene?.nextLevel ?? null,
         shakes: scene?.shakes ?? null,
         vacuums: scene?.vacuums ?? null,
+        powerUps: scene?.getPowerUpSnapshot?.() ?? null,
         lastShakeAt: scene?.lastShakeAt ?? 0,
         audio: audioSystem.getSnapshot(),
         audioContextCreated: audioSystem.getSnapshot().contextCreated,
@@ -159,6 +160,25 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
     setAdPlaying(isPlaying) {
       audioSystem.setAdPlaying(Boolean(isPlaying));
       return audioSystem.getSnapshot();
+    },
+    setPowerUpCharges(shakes, vacuums) {
+      const scene = game.scene.getScene('GameScene');
+      scene.shakes = Math.max(0, Math.min(GAME.powerUps.maxCharges, Math.floor(Number(shakes) || 0)));
+      scene.vacuums = Math.max(0, Math.min(GAME.powerUps.maxCharges, Math.floor(Number(vacuums) || 0)));
+      scene.updatePowerUpButtonStates();
+      return scene.getPowerUpSnapshot();
+    },
+    spawnPowerUpTestPlanets() {
+      const scene = game.scene.getScene('GameScene');
+      const layout = [
+        { x: 165, level: 0 }, { x: 245, level: 1 },
+        { x: 325, level: 0 }, { x: 405, level: 1 },
+        { x: 485, level: 2 }, { x: 565, level: 3 },
+      ];
+      return layout.map(({ x, level }) => {
+        const planet = scene.spawnPlanet(x, 800, level, false);
+        return { id: planet.body.id, level };
+      });
     },
     spawnOverflowPlanet() {
       const scene = game.scene.getScene('GameScene');
