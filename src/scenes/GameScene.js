@@ -165,11 +165,20 @@ export default class GameScene extends Phaser.Scene {
   }
 
   createChamber() {
-    this.matter.world.setBounds(BOX.left, BOX.top, BOX.right - BOX.left, BOX.bottom - BOX.top, 22, true, true, false, true);
+    // Keep side walls in Matter's bounds, but use an explicit static floor
+    // body so the collision surface and visible base are exactly aligned.
+    this.matter.world.setBounds(
+      BOX.left, BOX.top, BOX.right - BOX.left, BOX.bottom - BOX.top,
+      22, true, true, false, false,
+    );
+    this.floorBody = this.matter.add.rectangle(
+      360, 1008, BOX.right - BOX.left, 28,
+      { isStatic: true, friction: 0.85, restitution: 0.04 },
+    );
     this.add.rectangle(360, 735, 528, 555, 0x26275e, 0.36).setDepth(-2);
     this.add.rectangle(108, 735, 24, 555, 0x5965a6, 0.72).setDepth(7);
     this.add.rectangle(612, 735, 24, 555, 0x5965a6, 0.72).setDepth(7);
-    this.add.rectangle(360, 1020, 528, 24, 0x5965a6, 0.72).setDepth(7);
+    this.add.rectangle(360, 1008, 528, 28, 0x5965a6, 0.78).setDepth(7);
     this.add.rectangle(360, DANGER_Y, 480, 2, 0x4f5ca8, 0.8).setDepth(2);
     this.dangerGraphics = this.add.graphics().setDepth(8);
     this.dangerGraphics.lineStyle(2, 0xff536e, 1);
@@ -236,7 +245,10 @@ export default class GameScene extends Phaser.Scene {
     this.highestTierReached = Math.max(this.highestTierReached, tierIndex);
     this.evolutionIcons.forEach((icon, index) => {
       icon.setAlpha(index <= this.highestTierReached ? 1 : 0.48);
-      icon.setScale(index === tierIndex ? 1.12 : (index <= this.highestTierReached ? 1 : 0.82));
+      // setScale() would restore the texture's native pixel dimensions,
+      // which grow with planet tier. Keep the evolution strip icon-sized.
+      const iconSize = index === tierIndex ? 38 : (index <= this.highestTierReached ? 34 : 30);
+      icon.setDisplaySize(iconSize, iconSize);
     });
     this.evolutionRings.forEach((ring, index) => {
       ring.setVisible(index === tierIndex);
