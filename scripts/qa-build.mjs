@@ -1,0 +1,91 @@
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { join, resolve, relative } from 'node:path';
+
+const DIST_DIR = resolve(process.cwd(), 'dist');
+const INDEX_FILE = join(DIST_DIR, 'index.html');
+const MAX_TOTAL_BYTES = 5 * 1024 * 1024;
+const MAX_FILE_COUNT = 1500;
+
+async function walk(directory) {
+  const results = [];
+  const entries = await readdir(directory, { withFileTypes: true });
+  for (const entry of entries) {
+    const absolutePath = join(directory, entry.name);
+    if (entry.isSymbolicLink()) {
+      throw new Error('Symbolic links are not allowed in the upload bundle: ' + relative(DIST_DIR, absolutePath));
+    }
+    if (entry.isDirectory()) {
+      results.push(...await walk(absolutePath));
+      continue;
+    }
+    if (entry.isFile()) {
+      results.push({
+        path: absolutePath,
+        relativePath: relative(DIST_DIR, absolutePath).replaceAll('\\', '/'),
+        bytes: (await stat(absolutePath)).size,
+      });
+    }
+  }
+  return results;
+}
+
+try {
+  const files = await walk(DIST_DIR);
+  if (!files.some((file) => file.relativePath === 'index.html')) {
+    throw new Error('dist/index.html is missing; the archive would not have a root entry point.');
+  }
+  if (files.length > MAX_FILE_COUNT) {
+    throw new Error('Upload bundle has ' + files.length + ' files; the CrazyGames file-count limit is ' + MAX_FILE_COUNT + '.');
+  }
+
+  const totalBytes = files.reduce((sum, file) => sum + file.bytes, 0);
+  if (totalBytes >= MAX_TOTAL_BYTES) {
+    throw new Error(
+      'Upload bundle is ' + totalBytes + ' bytes (' + (totalBytes / 1024 / 1024).toFixed(2)
+      + ' MiB); project release limit is strictly below 5 MiB.',
+    );
+  }
+
+  const sourceMaps = files.filter((file) => file.relativePath.endsWith('.map'));
+  if (sourceMaps.length > 0) {
+    throw new Error('Source maps must not be shipped: ' + sourceMaps.map((file) => file.relativePath).join(', '));
+  }
+
+  const scripts = files.filter((file) => file.relativePath.endsWith('.js'));
+  if (scripts.length === 0) {
+    throw new Error('No JavaScript bundle was generated.');
+  }
+
+  const html = await readFile(INDEX_FILE, 'utf8');
+  if (!html.includes('sdk.crazygames.com/crazygames-sdk-v3.js')) {
+    throw new Error('The official CrazyGames SDK v3 loader is missing from the generated entry page.');
+  }
+
+  const htmlReferences = [...html.matchAll(/\b(?:src|href)=["']([^"']+)["']/g)]
+    .map((match) => match[1]);
+  const nonRelativeReferences = htmlReferences.filter((reference) =>
+    reference.startsWith('/') || /^https?:\/\//i.test(reference),
+  );
+  if (nonRelativeReferences.length > 0) {
+    throw new Error('Built HTML contains non-relative bundle references: ' + nonRelativeReferences.join(', '));
+  }
+
+  const entryReferencesBundle = htmlReferences.some((reference) =>
+    reference.startsWith('./') && reference.endsWith('.js'),
+  );
+  if (!entryReferencesBundle) {
+    throw new Error('The root index.html does not reference a relative JavaScript bundle.');
+  }
+
+  const jsBytes = scripts.reduce((sum, file) => sum + file.bytes, 0);
+  console.log('[release-qa] PASS: dist/index.html exists at archive root.');
+  console.log('[release-qa] PASS: all HTML asset references are relative.');
+  console.log('[release-qa] PASS: official CrazyGames SDK v3 loader is present.');
+  console.log('[release-qa] PASS: no source maps or symlinks are included.');
+  console.log('[release-qa] File count: ' + files.length + '/' + MAX_FILE_COUNT);
+  console.log('[release-qa] JavaScript: ' + (jsBytes / 1024).toFixed(1) + ' KiB across ' + scripts.length + ' file(s).');
+  console.log('[release-qa] Total dist size: ' + (totalBytes / 1024 / 1024).toFixed(2) + ' MiB / 5.00 MiB.');
+} catch (error) {
+  console.error('[release-qa] FAIL: ' + (error?.message ?? String(error)));
+  process.exitCode = 1;
+}
