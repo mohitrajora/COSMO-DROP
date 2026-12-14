@@ -54,6 +54,7 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         planetCount: planets.length,
         planetXs: planets.map((planet) => planet.x),
         planetLevels: planets.map((planet) => planet.level),
+        planetBodyBottoms: planets.map((planet) => planet.body.bounds.max.y),
         tierCount: PLANET_TIERS.length,
         textureCount: PLANET_TIERS.filter((tier, index) => game.textures.exists('cosmo-' + index)).length,
         tiers: PLANET_TIERS.map(({ name, r, points }) => ({ name, radius: r, points })),
@@ -175,6 +176,10 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
     spawnLargestPlanet() {
       const scene = game.scene.getScene('GameScene');
       scene.spawnPlanet(360, 900, PLANET_TIERS.length - 1, false);
+    },
+    spawnFloorTestPlanet() {
+      const scene = game.scene.getScene('GameScene');
+      scene.spawnPlanet(360, 650, 7, false);
     },
     spawnMatchingPair() {
       const scene = game.scene.getScene('GameScene');
