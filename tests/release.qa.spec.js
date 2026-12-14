@@ -1,0 +1,144 @@
+import { test, expect } from '@playwright/test';
+
+async function gamePoint(canvas, x, y) {
+  return canvas.evaluate((node, point) => {
+    const rect = node.getBoundingClientRect();
+    return {
+      x: rect.left + (point.x / 720) * rect.width,
+      y: rect.top + (point.y / 1280) * rect.height,
+    };
+  }, { x, y });
+}
+
+async function enterGame(page, canvas, useTouch = false) {
+  await page.goto('/?e2e=1');
+  await expect(canvas).toBeVisible();
+  const play = await gamePoint(canvas, 360, 810);
+  if (useTouch) await page.touchscreen.tap(play.x, play.y);
+  else await page.mouse.click(play.x, play.y);
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__?.snapshot()?.ready),
+    { timeout: 10000 },
+  ).toBe(true);
+}
+
+test('release layout fits the common CrazyGames iframe sizes and phone orientations', async ({ page }) => {
+  const pageErrors = [];
+  const consoleProblems = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error' || message.type() === 'warning') {
+      consoleProblems.push(message.type() + ': ' + message.text());
+    }
+  });
+
+  await page.goto('/?e2e=1');
+  const canvas = page.locator('canvas');
+  await expect(canvas).toBeVisible();
+
+  const viewports = [
+    { width: 907, height: 510 },
+    { width: 1216, height: 684 },
+    { width: 800, height: 450 },
+    { width: 1080, height: 607 },
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+    { width: 844, height: 390 },
+  ];
+
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await page.waitForTimeout(80);
+    const bounds = await canvas.evaluate((node) => {
+      const rect = node.getBoundingClientRect();
+      return {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+      };
+    });
+
+    expect(bounds.width, 'canvas width at ' + viewport.width + 'x' + viewport.height).toBeGreaterThan(0);
+    expect(bounds.height, 'canvas height at ' + viewport.width + 'x' + viewport.height).toBeGreaterThan(0);
+    expect(bounds.left).toBeGreaterThanOrEqual(-1);
+    expect(bounds.top).toBeGreaterThanOrEqual(-1);
+    expect(bounds.right).toBeLessThanOrEqual(viewport.width + 1);
+    expect(bounds.bottom).toBeLessThanOrEqual(viewport.height + 1);
+  }
+
+  expect(pageErrors).toEqual([]);
+  expect(consoleProblems).toEqual([]);
+});
+
+test('compact mobile touch works and page zoom/context gestures are suppressed', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 320, height: 568 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const pageErrors = [];
+  const externalRequests = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.origin !== 'http://127.0.0.1:4173' && url.hostname !== 'sdk.crazygames.com') {
+      externalRequests.push(url.href);
+    }
+  });
+
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas, true);
+
+  const drop = await gamePoint(canvas, 360, 390);
+  await page.touchscreen.tap(drop.x, drop.y);
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount),
+  ).toBe(1);
+
+  const gestureResults = await page.evaluate(() => {
+    const events = [
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+      new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 50 }),
+      new Event('gesturestart', { bubbles: true, cancelable: true }),
+    ];
+    return events.map((event) => {
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+  });
+
+  expect(gestureResults).toEqual([true, true, true]);
+  expect(externalRequests).toEqual([]);
+  expect(pageErrors).toEqual([]);
+  await context.close();
+});
+
+test('80-planet performance smoke keeps the game update loop alive without runtime errors', async ({ page }) => {
+  const pageErrors = [];
+  const consoleProblems = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error' || message.type() === 'warning') {
+      consoleProblems.push(message.type() + ': ' + message.text());
+    }
+  });
+
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+  const fixture = await page.evaluate(() => window.__COSMO_TEST__.spawnStressPlanets(80));
+  expect(fixture.spawned).toBe(80);
+  expect(fixture.total).toBe(80);
+
+  const before = await page.evaluate(() => window.__COSMO_TEST__.snapshot().updateTicks);
+  await page.waitForTimeout(900);
+  const after = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(after.updateTicks).toBeGreaterThan(before + 10);
+  expect(after.planetCount).toBe(80);
+  expect(pageErrors).toEqual([]);
+  expect(consoleProblems).toEqual([]);
+});
