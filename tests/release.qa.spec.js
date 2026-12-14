@@ -1,5 +1,13 @@
 import { test, expect } from '@playwright/test';
 
+test.beforeEach(async ({ page }) => {
+  // The production build loads the SDK from a static head script. Keep browser
+  // tests deterministic and let each test install its own SDK mock when needed.
+  await page.route('https://sdk.crazygames.com/crazygames-sdk-v3.js', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }),
+  );
+});
+
 async function gamePoint(canvas, x, y) {
   return canvas.evaluate((node, point) => {
     const rect = node.getBoundingClientRect();
@@ -80,6 +88,9 @@ test('compact mobile touch works and page zoom/context gestures are suppressed',
     isMobile: true,
     hasTouch: true,
   });
+  await context.route('https://sdk.crazygames.com/crazygames-sdk-v3.js', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }),
+  );
   const page = await context.newPage();
   const pageErrors = [];
   const externalRequests = [];

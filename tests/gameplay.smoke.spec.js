@@ -1,5 +1,13 @@
 import { test, expect } from '@playwright/test';
 
+test.beforeEach(async ({ page }) => {
+  // The production build loads the SDK from a static head script. Keep browser
+  // tests deterministic and let each test install its own SDK mock when needed.
+  await page.route('https://sdk.crazygames.com/crazygames-sdk-v3.js', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }),
+  );
+});
+
 test.setTimeout(40000);
 
 async function gamePoint(canvas, x, y) {

@@ -57,8 +57,14 @@ try {
   }
 
   const html = await readFile(INDEX_FILE, 'utf8');
-  if (!html.includes('sdk.crazygames.com/crazygames-sdk-v3.js')) {
-    throw new Error('The official CrazyGames SDK v3 loader is missing from the generated entry page.');
+  const sdkScript = html.match(/<script\\b[^>]*\\bsrc=["']https:\\/\\/sdk\\.crazygames\\.com\\/crazygames-sdk-v3\\.js["'][^>]*>\\s*<\\/script>/i);
+  if (!sdkScript) {
+    throw new Error('The official CrazyGames SDK v3 must be a script element in the generated index.html head.');
+  }
+  const sdkScriptIndex = sdkScript.index ?? -1;
+  const gameModuleIndex = html.indexOf('type="module"');
+  if (gameModuleIndex < 0 || sdkScriptIndex > gameModuleIndex) {
+    throw new Error('The CrazyGames SDK v3 script must appear before the game module in index.html.');
   }
 
   const htmlReferences = [...html.matchAll(/\b(?:src|href)=["']([^"']+)["']/g)]
