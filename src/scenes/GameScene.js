@@ -4,7 +4,8 @@ import { createPlanetTextures } from '../systems/TextureFactory.js';
 import MergeSystem from '../systems/MergeSystem.js';
 import JuiceSystem from '../systems/JuiceSystem.js';
 import ScoreSystem from '../systems/ScoreSystem.js';
-import { loadSave, saveBestScore, saveAudioSettings } from '../systems/Storage.js';
+import { loadSave, saveBestScore, saveBestTier, saveAudioSettings } from '../systems/Storage.js';
+import { getSpawnTierWeights } from '../systems/ProgressionSystem.js';
 
 const W = 720;
 const H = 1280;
@@ -30,6 +31,7 @@ export default class GameScene extends Phaser.Scene {
     this.scoreDisplayValue = { value: 0 };
     this.scoreTween = null;
     this.highestTierReached = 0;
+    this.firstRunHint = null;
     this.lastGeneratedTier = -1;
     this.generatedTierStreak = 0;
     this.currentLevel = this.randomNextLevel(-1);
@@ -79,6 +81,8 @@ export default class GameScene extends Phaser.Scene {
   }
 
   create() {
+    const showFirstRunHint = this.registry.get('showFirstRunHint') === true;
+    this.registry.set('showFirstRunHint', false);
     const resumeMatterAfterRestart = this.restartRequested;
     this.restartRequested = false;
     this.isReady = false;
@@ -169,6 +173,7 @@ export default class GameScene extends Phaser.Scene {
       this.juice?.clear();
     });
     this.isReady = true;
+    if (showFirstRunHint) this.showFirstRunHint();
     this.crazyGamesSDK?.gameplayStart();
   }
 
@@ -265,6 +270,30 @@ export default class GameScene extends Phaser.Scene {
 
   createTextures() {
     this.textureDefinitions = createPlanetTextures(this);
+  }
+
+  showFirstRunHint() {
+    const overlay = this.add.container(W / 2, 405).setDepth(30);
+    const panel = this.add.rectangle(0, 0, 500, 66, 0x111a3c, 0.96)
+      .setStrokeStyle(1, 0x8feaff, 0.8);
+    const heading = this.add.text(0, -12, 'FIRST DROP', {
+      fontSize: '15px', fontStyle: 'bold', color: '#8feaff', letterSpacing: 3,
+    }).setOrigin(0.5);
+    const detail = this.add.text(0, 12, 'DRAG TO AIM  ·  RELEASE TO DROP  ·  MATCH PAIRS', {
+      fontSize: '14px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 0.5,
+    }).setOrigin(0.5);
+    overlay.add([panel, heading, detail]);
+    this.firstRunHint = overlay;
+    this.tweens.add({
+      targets: overlay,
+      alpha: 0,
+      delay: 3600,
+      duration: 550,
+      onComplete: () => {
+        if (this.firstRunHint === overlay) this.firstRunHint = null;
+        overlay.destroy();
+      },
+    });
   }
 
   createHeader() {
@@ -365,6 +394,9 @@ export default class GameScene extends Phaser.Scene {
   updateEvolutionProgress(tierIndex) {
     if (!Number.isInteger(tierIndex) || tierIndex < 0 || tierIndex >= PLANET_TIERS.length) return;
     this.highestTierReached = Math.max(this.highestTierReached, tierIndex);
+    if (this.highestTierReached > (this.saveData?.bestTier ?? 0)) {
+      this.saveData = saveBestTier(this.highestTierReached);
+    }
     this.evolutionIcons.forEach((icon, index) => {
       icon.setAlpha(index <= this.highestTierReached ? 1 : 0.48);
       // setScale() would restore the texture's native pixel dimensions,
@@ -586,7 +618,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   randomNextLevel(excludeLevel = -1) {
-    const weights = GAME.physics.spawnedTierWeights;
+    const weights = getSpawnTierWeights(this.score ?? this.scoreSystem?.score ?? 0);
     let candidates = weights
       .map((weight, index) => ({ index, weight }))
       .filter((item) => item.index !== excludeLevel && item.weight > 0);
@@ -1289,8 +1321,9 @@ export default class GameScene extends Phaser.Scene {
       fontSize: '52px', fontStyle: 'bold', color: '#ffffff',
       letterSpacing: 3, shadow: { color: '#ff5477', blur: 18, fill: true },
     }).setOrigin(0.5);
-    const subtitle = this.add.text(0, -112, 'YOUR ORBIT HAS OVERFLOWED', {
-      fontSize: '18px', fontStyle: 'bold', color: '#ff9aaa', letterSpacing: 1.5,
+    const peakName = PLANET_TIERS[this.highestTierReached]?.name ?? PLANET_TIERS[0].name;
+    const subtitle = this.add.text(0, -112, 'ORBIT OVERFLOWED  ·  PEAK: ' + peakName.toUpperCase(), {
+      fontSize: '16px', fontStyle: 'bold', color: '#ff9aaa', letterSpacing: 1,
     }).setOrigin(0.5);
     const scoreLabel = this.add.text(0, -40, 'FINAL SCORE', {
       fontSize: '17px', fontStyle: 'bold', color: '#9eaddd', letterSpacing: 3,
