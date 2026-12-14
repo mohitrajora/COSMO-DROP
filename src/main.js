@@ -201,6 +201,19 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
       crazyGamesSDK.settingsListener?.({ muteAudio: Boolean(muted) });
       return audioSystem.getSnapshot();
     },
+    spawnStressPlanets(count = 80) {
+      const scene = game.scene.getScene('GameScene');
+      if (!scene?.isReady) return { spawned: 0, total: 0 };
+      const safeCount = Math.max(0, Math.min(80, Math.floor(Number(count) || 0)));
+      for (let index = 0; index < safeCount; index += 1) {
+        const column = index % 10;
+        const row = Math.floor(index / 10);
+        // Alternating small tiers and generous spacing avoid intentional
+        // overlaps while exercising the full supported body count.
+        scene.spawnPlanet(142 + (column * 46), 510 + (row * 58), row % 2, false);
+      }
+      return { spawned: safeCount, total: scene.planets.size };
+    },
     spawnReviveTestStack() {
       const scene = game.scene.getScene('GameScene');
       scene.testDangerClockOverride = true;
