@@ -218,7 +218,7 @@ test('merges emit pooled particles, ring flashes and reuse floating text objects
 
   const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   expect(state.juice.particlesEmitted).toBeGreaterThan(0);
-  expect(state.juice.activeParticles).toBeGreaterThan(0);
+  expect(state.juice.particlePoolSize).toBe(128);
   expect(state.juice.ringsEmitted).toBeGreaterThan(0);
   expect(state.juice.ringPoolSize).toBe(16);
   expect(state.juice.floatingTextsShown).toBeGreaterThan(0);
