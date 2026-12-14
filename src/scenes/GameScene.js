@@ -84,6 +84,8 @@ export default class GameScene extends Phaser.Scene {
     this.dropCooldownUntil = 0;
     this.paused = false;
     this.gameOver = false;
+    this.newBestThisRun = false;
+    this.newBestBadge = null;
     this.gameplayClock = 0;
     this.overflowingPlanetCount = 0;
     this.dangerWarningActive = false;
@@ -94,6 +96,7 @@ export default class GameScene extends Phaser.Scene {
     this.pendingSceneAction = null;
     this.lastGameOverTap = null;
     this.testDangerClockOverride = false;
+    this.testDangerSpeedOverride = null;
     this.testDangerSpawnClock = 0;
     this.testDangerElapsedMs = 0;
     this.audioContext = null;
@@ -853,10 +856,13 @@ export default class GameScene extends Phaser.Scene {
       const planetTop = planet.y - radius;
       const isAboveDangerLine = planetTop < DANGER_Y;
       const age = this.gameplayClock - (planet.spawnedAt ?? this.gameplayClock);
-      const speed = Math.hypot(
-        planet.body.velocity?.x ?? 0,
-        planet.body.velocity?.y ?? 0,
-      );
+      const speed = this.testDangerClockOverride
+        && Number.isFinite(this.testDangerSpeedOverride)
+        ? Math.abs(this.testDangerSpeedOverride)
+        : Math.hypot(
+          planet.body.velocity?.x ?? 0,
+          planet.body.velocity?.y ?? 0,
+        );
 
       // Overflow must remain continuously true: leaving the line, still being
       // in the grace period, or moving faster than the settling threshold
