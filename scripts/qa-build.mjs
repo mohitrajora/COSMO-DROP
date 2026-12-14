@@ -78,7 +78,8 @@ try {
   const htmlReferences = [...html.matchAll(/\b(?:src|href)=["']([^"']+)["']/g)]
     .map((match) => match[1]);
   const nonRelativeReferences = htmlReferences.filter((reference) =>
-    reference.startsWith('/') || /^https?:\/\//i.test(reference),
+    reference !== 'https://sdk.crazygames.com/crazygames-sdk-v3.js'
+    && (reference.startsWith('/') || /^https?:\/\//i.test(reference)),
   );
   if (nonRelativeReferences.length > 0) {
     throw new Error('Built HTML contains non-relative bundle references: ' + nonRelativeReferences.join(', '));
