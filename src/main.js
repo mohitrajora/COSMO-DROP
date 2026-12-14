@@ -4,6 +4,7 @@ import { loadSave, saveData, saveAudioSettings, setStorageAdapter } from './syst
 import ScoreSystem from './systems/ScoreSystem.js';
 import AudioSystem from './systems/AudioSystem.js';
 import CrazyGamesSDK from './systems/CrazyGamesSDK.js';
+import { getSpawnTierWeights } from './systems/ProgressionSystem.js';
 import BootScene from './scenes/BootScene.js';
 import MenuScene from './scenes/MenuScene.js';
 import GameScene from './scenes/GameScene.js';
@@ -85,16 +86,19 @@ sdkInitialization.then((sdkReady) => {
     const localSave = loadSave();
     const remoteSaveRaw = dataAdapter.getItem('cosmo-save-v1');
     const remoteBest = Math.max(0, Math.floor(Number(dataAdapter.getItem('cosmo-best')) || 0));
+    const remoteBestTier = Math.max(0, Math.min(PLANET_TIERS.length - 1, Math.floor(Number(remoteSave?.bestTier) || 0)));
     const remoteSave = remoteSaveRaw ? JSON.parse(remoteSaveRaw) : null;
     const saved = remoteSave
       ? {
         ...localSave,
         ...remoteSave,
         bestScore: Math.max(localSave.bestScore, remoteBest, Math.max(0, Math.floor(Number(remoteSave.bestScore) || 0))),
+        bestTier: Math.max(localSave.bestTier, remoteBestTier),
       }
       : {
         ...localSave,
         bestScore: Math.max(localSave.bestScore, remoteBest),
+        bestTier: Math.max(localSave.bestTier, remoteBestTier),
       };
 
     setStorageAdapter(dataAdapter);
@@ -113,11 +117,20 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
   window.__COSMO_TEST__ = {
     snapshot() {
       const scene = game.scene.getScene('GameScene');
+      const menuScene = game.scene.getScene('MenuScene');
       const planets = scene?.planets
         ? [...scene.planets.values()].filter((planet) => planet?.active && planet?.body?.position)
         : [];
       return {
         ready: scene?.isReady === true,
+        bestTier: scene?.saveData?.bestTier ?? loadSave().bestTier,
+        bestTierName: PLANET_TIERS[scene?.saveData?.bestTier ?? loadSave().bestTier]?.name ?? PLANET_TIERS[0].name,
+        runPeakTier: scene?.highestTierReached ?? 0,
+        runPeakTierName: PLANET_TIERS[scene?.highestTierReached ?? 0]?.name ?? PLANET_TIERS[0].name,
+        firstRunHintVisible: Boolean(scene?.firstRunHint?.active),
+        spawnTierWeights: getSpawnTierWeights(scene?.score ?? 0),
+        menuBestPlanetText: menuScene?.bestPlanetText?.text ?? '',
+        menuNextGoalText: menuScene?.nextGoalText?.text ?? '',
         planetCount: planets.length,
         planetXs: planets.map((planet) => planet.x),
         planetLevels: planets.map((planet) => planet.level),
@@ -357,6 +370,12 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
       const scene = game.scene.getScene('GameScene');
       scene.spawnPlanet(315, 900, 0, false);
       scene.spawnPlanet(340, 900, 0, false);
+    },
+    spawnMatchingTierPair(level = 0) {
+      const scene = game.scene.getScene('GameScene');
+      const safeLevel = Math.max(0, Math.min(9, Math.floor(Number(level) || 0)));
+      scene.spawnPlanet(315, 900, safeLevel, false);
+      scene.spawnPlanet(340, 900, safeLevel, false);
     },
     spawnParallelPairs() {
       const scene = game.scene.getScene('GameScene');
