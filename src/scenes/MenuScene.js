@@ -208,6 +208,7 @@ export default class MenuScene extends Phaser.Scene {
       fontStyle: 'bold',
     }).setOrigin(0.5);
     button.add([circle, icon]);
+    this.soundIcon = icon;
 
     const hitArea = this.add.circle(640, 92, 43, 0xffffff, 0.001)
       .setDepth(21).setInteractive({ useHandCursor: true });
@@ -235,6 +236,8 @@ export default class MenuScene extends Phaser.Scene {
       fontStyle: 'bold',
     }).setOrigin(0.5);
     button.add([circle, icon]);
+    this.musicToggleCircle = circle;
+    this.musicIcon = icon;
 
     const hitArea = this.add.circle(545, 92, 40, 0xffffff, 0.001)
       .setDepth(21).setInteractive({ useHandCursor: true });
@@ -250,6 +253,20 @@ export default class MenuScene extends Phaser.Scene {
       circle.setStrokeStyle(2, this.musicEnabled ? 0x62d8df : COLORS.panelEdge, 0.9);
       icon.setColor(this.musicEnabled ? '#8feaff' : '#8a94bc');
     });
+  }
+
+  applySyncedSave(saveData) {
+    this.saveData = saveData;
+    this.soundEnabled = !saveData.muted;
+    this.musicEnabled = Boolean(saveData.musicEnabled);
+    this.audioSystem?.setMuted(saveData.muted);
+    this.audioSystem?.setMusicEnabled(this.musicEnabled);
+
+    this.bestScoreText?.setText('BEST  ' + saveData.bestScore.toLocaleString());
+    this.soundIcon?.setText(this.soundEnabled ? '♪' : '×');
+    this.soundIcon?.setColor(this.soundEnabled ? '#ffffff' : '#ff8b9e');
+    this.musicToggleCircle?.setStrokeStyle(2, this.musicEnabled ? 0x62d8df : COLORS.panelEdge, 0.9);
+    this.musicIcon?.setColor(this.musicEnabled ? '#8feaff' : '#8a94bc');
   }
 
   createFooter() {
