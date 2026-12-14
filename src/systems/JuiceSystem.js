@@ -90,26 +90,39 @@ export default class JuiceSystem {
     for (const planet of this.scene.planets.values()) {
       const visual = planet?.juiceVisual;
       if (!planet?.active || !planet.body || !visual?.active) continue;
-      visual.setPosition(planet.x, planet.y);
-      visual.setRotation(planet.rotation);
-      visual.setAlpha(planet.alpha);
+      // Sleeping Matter bodies cannot change transform until they are woken.
+      // Avoid touching their visual transform, and skip unchanged alpha writes.
+      const sleeping = planet.body.isSleeping;
+      if (!sleeping) {
+        if (visual.x !== planet.x || visual.y !== planet.y) {
+          visual.setPosition(planet.x, planet.y);
+        }
+        if (visual.rotation !== planet.rotation) {
+          visual.setRotation(planet.rotation);
+        }
+      }
+      if (visual.alpha !== planet.alpha) visual.setAlpha(planet.alpha);
       if (planet.juiceAnimating) continue;
 
       const velocity = planet.body.velocity ?? { x: 0, y: 0 };
-      const speed = planet.body.isSleeping ? 0 : Math.hypot(velocity.x ?? 0, velocity.y ?? 0);
+      const speed = sleeping ? 0 : Math.hypot(velocity.x ?? 0, velocity.y ?? 0);
       if (planet.body.isSleeping || speed <= GAME.juice.restSpeedThreshold) {
         planet.juiceRestMs = (planet.juiceRestMs ?? 0) + step;
       } else {
         planet.juiceRestMs = 0;
       }
 
+      let targetScaleX = 1;
+      let targetScaleY = 1;
       if (planet.juiceRestMs >= GAME.juice.idleDelayMs) {
         const phase = (now / GAME.juice.breathPeriodMs) * Math.PI * 2
           + (planet.juiceBreathPhase ?? 0);
         const breath = Math.sin(phase) * GAME.juice.breathAmplitude;
-        visual.setScale(1 + breath, 1 - breath * 0.55);
-      } else {
-        visual.setScale(1);
+        targetScaleX += breath;
+        targetScaleY -= breath * 0.55;
+      }
+      if (visual.scaleX !== targetScaleX || visual.scaleY !== targetScaleY) {
+        visual.setScale(targetScaleX, targetScaleY);
       }
     }
   }

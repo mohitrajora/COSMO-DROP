@@ -139,6 +139,7 @@ test('80-planet performance smoke keeps the game update loop alive without runti
   const after = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   expect(after.updateTicks).toBeGreaterThan(before + 10);
   expect(after.planetCount).toBe(80);
+  expect(after.physicsSolverIterations).toEqual({ position: 6, velocity: 4 });
   expect(pageErrors).toEqual([]);
   expect(consoleProblems).toEqual([]);
 });

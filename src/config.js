@@ -7,6 +7,10 @@ export const GAME = {
     gravityY: 1,
     positionIterations: 8,
     velocityIterations: 6,
+    // Use Matter's default solver quality at high body counts to protect frame time.
+    highLoadPlanetThreshold: 40,
+    highLoadPositionIterations: 6,
+    highLoadVelocityIterations: 4,
     restitution: 0.12,
     friction: 0.35,
     frictionAir: 0.002,

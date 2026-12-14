@@ -198,6 +198,10 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         saved: loadSave(),
         pendingDrops: scene?.pendingDrops?.length ?? 0,
         updateTicks: scene?.updateTicks ?? 0,
+        physicsSolverIterations: {
+          position: scene?.matter?.world?.engine?.positionIterations ?? null,
+          velocity: scene?.matter?.world?.engine?.velocityIterations ?? null,
+        },
         keyDownCount: scene?.keyDownCount ?? 0,
         lastKeyCode: scene?.lastKeyCode ?? null,
         score: scene?.score ?? null,

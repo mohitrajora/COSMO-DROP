@@ -1114,6 +1114,26 @@ export default class GameScene extends Phaser.Scene {
     group.sendToBack(shade);
   }
 
+  updatePhysicsSolverQuality() {
+    const engine = this.matter?.world?.engine;
+    if (!engine) return;
+
+    const highLoad = this.planets.size >= GAME.physics.highLoadPlanetThreshold;
+    const positionIterations = highLoad
+      ? GAME.physics.highLoadPositionIterations
+      : GAME.physics.positionIterations;
+    const velocityIterations = highLoad
+      ? GAME.physics.highLoadVelocityIterations
+      : GAME.physics.velocityIterations;
+
+    if (engine.positionIterations !== positionIterations) {
+      engine.positionIterations = positionIterations;
+    }
+    if (engine.velocityIterations !== velocityIterations) {
+      engine.velocityIterations = velocityIterations;
+    }
+  }
+
   update(time, delta) {
     this.updateTicks += 1;
 
@@ -1134,6 +1154,8 @@ export default class GameScene extends Phaser.Scene {
     }
 
     if (this.gameOver || this.paused || this.hitStopActive) return;
+
+    this.updatePhysicsSolverQuality();
 
     const frameDelta = Math.max(0, Math.min(50, Number(delta) || this.game.loop.delta || 16));
     if (!this.testDangerClockOverride) {
@@ -1243,7 +1265,7 @@ export default class GameScene extends Phaser.Scene {
         || speed >= GAME.danger.slowSpeedThreshold
       ) {
         planet.dangerSince = null;
-        planet.setAlpha(1);
+        if (planet.alpha !== 1) planet.setAlpha(1);
         continue;
       }
 
@@ -1260,8 +1282,9 @@ export default class GameScene extends Phaser.Scene {
         const blinkOn = Math.floor(
           this.gameplayClock / GAME.danger.warningBlinkIntervalMs,
         ) % 2 === 0;
-        planet.setAlpha(blinkOn ? 0.28 : 1);
-      } else {
+        const warningAlpha = blinkOn ? 0.28 : 1;
+        if (planet.alpha !== warningAlpha) planet.setAlpha(warningAlpha);
+      } else if (planet.alpha !== 1) {
         planet.setAlpha(1);
       }
 
