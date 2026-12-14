@@ -136,9 +136,13 @@ export default class GameScene extends Phaser.Scene {
     this.createPreview();
     this.bindControls();
     this.mergeSystem = new MergeSystem(this);
+    // Floor feedback must remain independent of the gameplay update's
+    // paused/game-over early returns. Phaser emits POST_UPDATE every frame.
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.updateFloorContacts, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.mergeSystem?.clear();
       this.juice?.clear();
+      this.events.off(Phaser.Scenes.Events.POST_UPDATE, this.updateFloorContacts, this);
     });
     this.isReady = true;
   }
@@ -968,7 +972,6 @@ export default class GameScene extends Phaser.Scene {
     }
     this.updateStarField(frameDelta);
     this.juice?.update(frameDelta);
-    this.updateFloorContacts();
     this.updateDangerState();
 
     if (this.gameOver) return;
