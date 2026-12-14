@@ -298,6 +298,20 @@ export default class GameScene extends Phaser.Scene {
         this.toggleSound();
         return true;
       }
+
+      // Explicit pause actions also have a native-pointer fallback. This
+      // keeps the three controls reliable across mouse, touch and Phaser input
+      // dispatch ordering without making arbitrary taps resume the game.
+      if (this.paused) {
+        event.preventDefault();
+        if (point.x >= 195 && point.x <= 525) {
+          if (point.y >= 558 && point.y <= 626) this.togglePause();
+          else if (point.y >= 654 && point.y <= 722) this.restartGame();
+          else if (point.y >= 750 && point.y <= 818) this.returnToMenu();
+        }
+        return true;
+      }
+
       if (point.y >= 1135 && point.y <= 1230 && point.x >= 70 && point.x <= 345) {
         event.preventDefault();
         this.useShake();
