@@ -990,7 +990,7 @@ export default class GameScene extends Phaser.Scene {
     const menuText = this.add.text(130, 188, 'MAIN MENU', {
       fontSize: '22px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 1,
     }).setOrigin(0.5).setDepth(1);
-    const hint = this.add.text(0, 246, 'ENTER  ·  PLAY AGAIN        ESC  ·  MENU', {
+    const hint = this.add.text(0, 246, 'ENTER / SPACE / R  ·  PLAY AGAIN     ESC / M  ·  MENU', {
       fontSize: '14px', fontStyle: 'bold', color: '#9ca9d6', letterSpacing: 1,
     }).setOrigin(0.5);
 
