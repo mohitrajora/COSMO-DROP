@@ -86,8 +86,8 @@ sdkInitialization.then((sdkReady) => {
     const localSave = loadSave();
     const remoteSaveRaw = dataAdapter.getItem('cosmo-save-v1');
     const remoteBest = Math.max(0, Math.floor(Number(dataAdapter.getItem('cosmo-best')) || 0));
-    const remoteBestTier = Math.max(0, Math.min(PLANET_TIERS.length - 1, Math.floor(Number(remoteSave?.bestTier) || 0)));
     const remoteSave = remoteSaveRaw ? JSON.parse(remoteSaveRaw) : null;
+    const remoteBestTier = Math.max(0, Math.min(PLANET_TIERS.length - 1, Math.floor(Number(remoteSave?.bestTier) || 0)));
     const saved = remoteSave
       ? {
         ...localSave,
@@ -370,12 +370,6 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
       const scene = game.scene.getScene('GameScene');
       scene.spawnPlanet(315, 900, 0, false);
       scene.spawnPlanet(340, 900, 0, false);
-    },
-    spawnMatchingTierPair(level = 0) {
-      const scene = game.scene.getScene('GameScene');
-      const safeLevel = Math.max(0, Math.min(9, Math.floor(Number(level) || 0)));
-      scene.spawnPlanet(315, 900, safeLevel, false);
-      scene.spawnPlanet(340, 900, safeLevel, false);
     },
     spawnParallelPairs() {
       const scene = game.scene.getScene('GameScene');
