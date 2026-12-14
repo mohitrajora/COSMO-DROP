@@ -481,7 +481,8 @@ test('Game Over shows NEW BEST when the run beats the saved record', async ({ pa
   await enterGame(page, canvas);
   await page.evaluate(() => window.__COSMO_TEST__.awardTestPoints(25));
   await page.evaluate(() => window.__COSMO_TEST__.spawnOverflowPlanet());
-  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(4000));
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1500));
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(2500));
 
   const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   expect(state.gameOver).toBe(true);
