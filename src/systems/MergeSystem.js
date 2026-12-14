@@ -96,9 +96,12 @@ export default class MergeSystem {
   }
 
   clear() {
-    this.scene.matter.world.off('collisionstart', this.handleCollisionStart);
-    this.scene.matter.world.off('collisionactive', this.handleCollisionActive);
-    this.scene.matter.world.off('afterupdate', this.handleAfterUpdate);
+    // Phaser may already have torn down the Matter world when SHUTDOWN fires
+    // during restart/menu transitions. Cleanup must remain safe in that case.
+    const world = this.scene?.matter?.world;
+    world?.off?.('collisionstart', this.handleCollisionStart);
+    world?.off?.('collisionactive', this.handleCollisionActive);
+    world?.off?.('afterupdate', this.handleAfterUpdate);
     this.queue.length = 0;
     this.queuedPairKeys.clear();
   }
