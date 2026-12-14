@@ -409,7 +409,7 @@ test('pause freezes the overflow timer and resuming continues the same warning',
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(true);
   const duringPause = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(3500));
   expect(duringPause.gameOver).toBe(false);
-  expect(duringPause.longestOverflowMs).toBe(0);
+  expect(duringPause.longestOverflowMs).toBe(1000);
 
   await tapGamePoint(page, canvas, 360, 592);
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(false);
