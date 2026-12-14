@@ -88,8 +88,8 @@ test('pause freezes physics and resumes; sound button toggles real audio state',
   const stillPausedAt = await page.evaluate(() => window.__COSMO_TEST__.snapshot().firstPlanetY);
   expect(Math.abs(stillPausedAt - pausedAt)).toBeLessThan(1);
 
-  // Any tap while the pause overlay is visible resumes the run.
-  await tapGamePoint(page, canvas, 360, 640);
+  // Resume is an explicit control; tapping elsewhere no longer dismisses pause.
+  await tapGamePoint(page, canvas, 360, 592);
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(false);
   await page.waitForTimeout(250);
   const resumedAt = await page.evaluate(() => window.__COSMO_TEST__.snapshot().firstPlanetY);
@@ -366,18 +366,26 @@ test('danger line gives a 1.5-second fresh-drop grace then requires 2.5 seconds 
 
   state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1));
   expect(state.gameOver).toBe(false);
-  expect(state.dangerWarningActive).toBe(true);
+  expect(state.dangerWarningActive).toBe(false);
   expect(state.overflowingPlanetCount).toBe(1);
   expect(state.longestOverflowMs).toBe(0);
   expect(state.gameOverOverlayVisible).toBe(false);
+  expect(await page.evaluate(() => window.__COSMO_TEST__.snapshot().dangerWarningTextVisible)).toBe(false);
 
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(999));
+  state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1));
+  expect(state.dangerWarningActive).toBe(true);
+  expect(state.longestOverflowMs).toBe(1000);
   const firstPulse = await page.evaluate(() => window.__COSMO_TEST__.snapshot().dangerGraphicsAlpha);
-  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(200));
+  const firstBallAlpha = await page.evaluate(() => window.__COSMO_TEST__.snapshot().planetAlphas[0]);
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(180));
   const nextPulse = await page.evaluate(() => window.__COSMO_TEST__.snapshot().dangerGraphicsAlpha);
+  const nextBallAlpha = await page.evaluate(() => window.__COSMO_TEST__.snapshot().planetAlphas[0]);
   expect(nextPulse).not.toBeCloseTo(firstPulse, 2);
+  expect(nextBallAlpha).not.toBe(firstBallAlpha);
   expect(await page.evaluate(() => window.__COSMO_TEST__.snapshot().dangerWarningTextVisible)).toBe(true);
 
-  state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(2299));
+  state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1319));
   expect(state.gameOver).toBe(false);
   expect(state.longestOverflowMs).toBe(2499);
 
@@ -394,7 +402,7 @@ test('pause freezes the overflow timer and resuming continues the same warning',
   await enterGame(page, canvas);
 
   await page.evaluate(() => window.__COSMO_TEST__.spawnOverflowPlanet());
-  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1500));
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(2500));
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().dangerWarningActive)).toBe(true);
 
   await tapGamePoint(page, canvas, 58, 54);
@@ -403,13 +411,81 @@ test('pause freezes the overflow timer and resuming continues the same warning',
   expect(duringPause.gameOver).toBe(false);
   expect(duringPause.longestOverflowMs).toBe(0);
 
-  await tapGamePoint(page, canvas, 360, 640);
+  await tapGamePoint(page, canvas, 360, 592);
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(false);
-  const beforeThreshold = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(2499));
+  const beforeThreshold = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1499));
   expect(beforeThreshold.gameOver).toBe(false);
   const threshold = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1));
   expect(threshold.gameOver).toBe(true);
   expect(pageErrors).toEqual([]);
+});
+
+test('fast balls do not count as overflow and continuous slow overflow resets after a speed burst', async ({ page }) => {
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+  await page.evaluate(() => window.__COSMO_TEST__.spawnOverflowPlanet());
+
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1500));
+  await page.evaluate(() => window.__COSMO_TEST__.setOverflowPlanetSpeed(3));
+  let state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(800));
+  expect(state.gameOver).toBe(false);
+  expect(state.overflowingPlanetCount).toBe(0);
+  expect(state.longestOverflowMs).toBe(0);
+
+  await page.evaluate(() => window.__COSMO_TEST__.setOverflowPlanetSpeed(0));
+  state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(600));
+  expect(state.gameOver).toBe(false);
+  expect(state.longestOverflowMs).toBe(600);
+  expect(state.dangerWarningActive).toBe(false);
+
+  await page.evaluate(() => window.__COSMO_TEST__.setOverflowPlanetSpeed(3));
+  state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1));
+  expect(state.longestOverflowMs).toBe(0);
+  expect(state.dangerWarningActive).toBe(false);
+
+  await page.evaluate(() => window.__COSMO_TEST__.setOverflowPlanetSpeed(0));
+  state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(2499));
+  expect(state.gameOver).toBe(false);
+  expect(state.longestOverflowMs).toBe(2499);
+  state = await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(1));
+  expect(state.gameOver).toBe(true);
+});
+
+test('pause overlay has explicit Resume, Restart and Menu actions', async ({ page }) => {
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+  await page.evaluate(() => window.__COSMO_TEST__.spawnLargestPlanet());
+
+  await tapGamePoint(page, canvas, 58, 54);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().pauseOverlayVisible)).toBe(true);
+  await tapGamePoint(page, canvas, 360, 688);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().ready)).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(false);
+  expect((await page.evaluate(() => window.__COSMO_TEST__.snapshot())).planetCount).toBe(0);
+
+  await tapGamePoint(page, canvas, 58, 54);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().pauseOverlayVisible)).toBe(true);
+  await tapGamePoint(page, canvas, 360, 784);
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__.snapshot().activeSceneKeys.includes('MenuScene')),
+  ).toBe(true);
+  const scenes = await page.evaluate(() => window.__COSMO_TEST__.snapshot().activeSceneKeys);
+  expect(scenes).toContain('MenuScene');
+  expect(scenes).not.toContain('GameScene');
+});
+
+test('Game Over shows NEW BEST when the run beats the saved record', async ({ page }) => {
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+  await page.evaluate(() => window.__COSMO_TEST__.awardTestPoints(25));
+  await page.evaluate(() => window.__COSMO_TEST__.spawnOverflowPlanet());
+  await page.evaluate(() => window.__COSMO_TEST__.advanceDangerClock(4000));
+
+  const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+  expect(state.gameOver).toBe(true);
+  expect(state.newBestThisRun).toBe(true);
+  expect(state.newBestBadgeVisible).toBe(true);
+  expect(state.best).toBe(25);
 });
 
 test('Game Over Play Again restarts a clean run and preserves the saved best score', async ({ page }) => {
@@ -426,15 +502,7 @@ test('Game Over Play Again restarts a clean run and preserves the saved best sco
 
   await tapGamePoint(page, canvas, 230, 810);
   const restartTapState = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
-  console.log('Restart button tap diagnostic:', {
-    gameOver: restartTapState.gameOver,
-    lastGameOverTap: restartTapState.lastGameOverTap,
-    restartRequested: restartTapState.restartRequested,
-    pendingSceneAction: restartTapState.pendingSceneAction,
-    ready: restartTapState.ready,
-    scenes: restartTapState.activeSceneKeys,
-    pageErrors,
-  });
+  expect(restartTapState.lastGameOverTap).not.toBeNull();
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().gameOver)).toBe(false);
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().ready)).toBe(true);
 
@@ -465,14 +533,7 @@ test('Game Over Main Menu button returns to the menu scene', async ({ page }) =>
 
   await tapGamePoint(page, canvas, 490, 810);
   const menuTapState = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
-  console.log('Main menu button tap diagnostic:', {
-    gameOver: menuTapState.gameOver,
-    lastGameOverTap: menuTapState.lastGameOverTap,
-    menuRequested: menuTapState.menuRequested,
-    pendingSceneAction: menuTapState.pendingSceneAction,
-    scenes: menuTapState.activeSceneKeys,
-    pageErrors,
-  });
+  expect(menuTapState.lastGameOverTap).not.toBeNull();
   await expect.poll(
     () => page.evaluate(() => window.__COSMO_TEST__.snapshot().activeSceneKeys.includes('MenuScene')),
   ).toBe(true);
