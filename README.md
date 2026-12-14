@@ -66,7 +66,7 @@ COSMO DROP is a portrait 720×1280 drop-and-merge space puzzle built with Phaser
 - Power-up buttons update their charge counters and visibly grey out when empty.
 
 ### Milestone 9 — CrazyGames SDK v3
-- Loads the official SDK v3 script and initializes it before creating the game; if the SDK is missing, disabled or fails to initialize, local gameplay continues normally.
+- Loads the official SDK v3 script and initializes it alongside Phaser boot; the menu is playable immediately, and lifecycle events requested before SDK readiness are replayed when it connects. Missing, disabled or failed SDK initialization never blocks local play.
 - Calls loadingStart during boot and loadingStop when the menu is ready.
 - Reports gameplayStart/gameplayStop at game start, manual pause/resume, game over and return to menu. Window blur and tab hiding still auto-pause locally without duplicating portal focus events.
 - Calls happytime on a new best score and on Supernova.
@@ -82,6 +82,16 @@ COSMO DROP is a portrait 720×1280 drop-and-merge space puzzle built with Phaser
 - Added release smoke coverage for CrazyGames iframe dimensions, compact portrait and rotated mobile viewports, touch dropping, blocked context-menu/wheel/gesture events, and an 80-planet scene load.
 - GitHub Actions now creates a `cosmo-drop-crazygames.zip` artifact from the contents of `dist/`; `index.html` is at the ZIP root.
 - Automated tests use a mocked SDK. Actual CrazyGames ad inventory, Progress Save behavior and device performance still require validation in the CrazyGames Preview tool on real target devices.
+
+## Review follow-up improvements
+
+- CrazyGames SDK initialization is non-blocking; the menu is created before slow SDK initialization completes.
+- Spawn weights gradually shift from `[34, 28, 20, 12, 6]` to `[24, 24, 22, 18, 12]` between 500 and 5,000 score, increasing pressure by making larger planets more frequent.
+- The highest planet tier reached is saved locally and through the Data Module. The menu shows the personal-best planet and the next target: Saturn, Sun, then Black Hole.
+- First-time players see a short, one-time controls hint when their first run begins.
+- Vite's chunk warning is set to the measured Phaser bundle size; the independent release audit still enforces the strict 5 MB total bundle limit.
+
+Real-device Android frame-rate measurements and live CrazyGames Preview ad/save checks remain manual release checks. The new progression work has browser regression coverage, but difficulty balance should still be reviewed through actual play sessions.
 
 ## Run locally
 
