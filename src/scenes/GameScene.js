@@ -281,9 +281,14 @@ export default class GameScene extends Phaser.Scene {
 
     const handleUiTap = (event, point) => {
       if (this.gameOver) {
-        // Do not consume the browser pointer event here. The Phaser modal
-        // container owns the Game Over button hit testing and scene actions.
         this.lastGameOverTap = { x: point.x, y: point.y };
+        // Route taps to the two explicit Game Over controls as a fallback for
+        // touch devices where nested Container hit-testing can vary.
+        event.preventDefault();
+        if (point.y >= 790 && point.y <= 866) {
+          if (point.x >= 115 && point.x <= 345) this.restartGame();
+          else if (point.x >= 375 && point.x <= 605) this.returnToMenu();
+        }
         return true;
       }
 
