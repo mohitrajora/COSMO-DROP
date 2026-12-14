@@ -76,6 +76,10 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         gameplayClock: scene?.gameplayClock ?? 0,
         gameOver: scene?.gameOver ?? false,
         gameOverOverlayVisible: Boolean(scene?.gameOverOverlay?.active),
+        newBestThisRun: scene?.newBestThisRun ?? false,
+        newBestBadgeVisible: Boolean(scene?.newBestBadge?.active),
+        pauseOverlayVisible: Boolean(scene?.pauseOverlay?.active),
+        planetAlphas: planets.map((planet) => planet.alpha),
         lastGameOverTap: scene?.lastGameOverTap ?? null,
         restartRequested: scene?.restartRequested ?? false,
         menuRequested: scene?.menuRequested ?? false,
@@ -132,6 +136,23 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
       const planet = scene.spawnPlanet(360, GAME.danger.lineY + 5, 0, false);
       planet.setStatic(true);
       return { id: planet.body.id, y: planet.y, spawnedAt: planet.spawnedAt };
+    },
+    setOverflowPlanetSpeed(speed) {
+      const scene = game.scene.getScene('GameScene');
+      const planet = [...(scene?.planets?.values?.() ?? [])]
+        .find((item) => item?.active && item?.body && !item.consumed);
+      if (!planet) return false;
+      // Test-only override of Matter's velocity; the danger clock is advanced
+      // synchronously by the next helper call, before a physics frame runs.
+      planet.body.velocity.x = Number(speed) || 0;
+      planet.body.velocity.y = 0;
+      return true;
+    },
+    awardTestPoints(points) {
+      const scene = game.scene.getScene('GameScene');
+      const award = scene.scoreSystem.addPoints(Math.max(0, Number(points) || 0));
+      scene.applyScoreAward(award);
+      return award;
     },
     advanceDangerClock(milliseconds) {
       const scene = game.scene.getScene('GameScene');
