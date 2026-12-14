@@ -138,11 +138,9 @@ export default class GameScene extends Phaser.Scene {
     this.mergeSystem = new MergeSystem(this);
     // Floor feedback must remain independent of the gameplay update's
     // paused/game-over early returns. Phaser emits POST_UPDATE every frame.
-    this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.updateFloorContacts, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.mergeSystem?.clear();
       this.juice?.clear();
-      this.events.off(Phaser.Scenes.Events.POST_UPDATE, this.updateFloorContacts, this);
     });
     this.isReady = true;
   }
@@ -972,6 +970,7 @@ export default class GameScene extends Phaser.Scene {
     }
     this.updateStarField(frameDelta);
     this.juice?.update(frameDelta);
+    this.updateFloorContacts();
     this.updateDangerState();
 
     if (this.gameOver) return;
@@ -1006,23 +1005,35 @@ export default class GameScene extends Phaser.Scene {
   }
 
   updateFloorContacts() {
-    const floor = this.floorBody?.bounds;
-    if (!floor) return;
+    const floorTop = this.floorBody?.bounds?.min?.y;
+    if (!Number.isFinite(floorTop)) return;
 
     for (const planet of this.planets.values()) {
       if (!planet?.active || !planet.body || planet.floorContacted) continue;
-      const bounds = planet.body.bounds;
-      const overlapsFloorX = bounds.max.x > floor.min.x && bounds.min.x < floor.max.x;
-      // Allow a small solver gap: Matter may settle a circle a few pixels
-      // above the static floor's AABB while still resting on its collision face.
-      if (!overlapsFloorX || bounds.max.y < floor.min.y - 12) continue;
 
-      // Use current Matter bounds rather than collision-pair identity. This
-      // guarantees one floor thud/dust puff even when Matter reports a part
-      // body instead of the parent body in its collision event.
+      const radius = PLANET_TIERS[planet.level]?.r ?? 0;
+      const overlapsFloorX = planet.x + radius > BOX.left
+        && planet.x - radius < BOX.right;
+      const bottomGap = floorTop - (planet.y + radius);
+      const restingSpeed = Math.hypot(
+        planet.body.velocity?.x ?? 0,
+        planet.body.velocity?.y ?? 0,
+      );
+
+      // Detect a real first landing: the planet's visible/circular bottom
+      // reaches the floor plane and its downward motion has settled. Use
+      // tier radius rather than a composite sprite's broad AABB.
+      if (
+        !overlapsFloorX
+        || bottomGap > 4
+        || bottomGap < -8
+        || restingSpeed > GAME.juice.floorContactMaxSpeed
+      ) continue;
+
       planet.floorContacted = true;
       this.floorContactCount += 1;
       this.juice?.onFloorContact(planet);
+
       const tierIndex = Math.max(0, planet.level);
       this.playTone(
         118 + (tierIndex * 16),
