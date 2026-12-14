@@ -221,10 +221,13 @@ test('large planets settle on the solid floor and stay above the HUD shelf', asy
   await enterGame(page, canvas);
   await page.evaluate(() => window.__COSMO_TEST__.spawnFloorTestPlanet());
 
-  await page.waitForTimeout(2600);
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__.snapshot().floorContactCount),
+    { timeout: 18000, intervals: [100, 250, 500] },
+  ).toBe(1);
+
   const state = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   expect(state.planetCount).toBe(1);
-  console.log('FLOOR_CONTACT_DIAGNOSTIC', JSON.stringify(state.floorDebug));
   expect(state.floorBodyStatic).toBe(true);
   expect(state.planetBodyBottoms[0]).toBeLessThanOrEqual(state.floorBodyTop + 3);
   expect(state.planetBodyBottoms[0]).toBeLessThan(state.hudShelfTop);

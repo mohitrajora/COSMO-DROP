@@ -72,32 +72,6 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         starWarpActive: (scene?.starWarpTimer ?? 0) > 0,
         starWarpTimer: scene?.starWarpTimer ?? 0,
         floorContactCount: scene?.floorContactCount ?? 0,
-        floorDebug: scene ? {
-          updateTicks: scene.updateTicks,
-          gameplayClock: scene.gameplayClock,
-          floorContactCount: scene.floorContactCount,
-          floorBounds: scene.floorBody?.bounds ? {
-            min: { ...scene.floorBody.bounds.min },
-            max: { ...scene.floorBody.bounds.max },
-          } : null,
-          planets: [...(scene.planets?.values?.() ?? [])].filter((planet) => planet?.active && planet.body).map((planet) => {
-            const bounds = planet.body.bounds;
-            const floor = scene.floorBody?.bounds;
-            return {
-              id: planet.body.id,
-              level: planet.level,
-              floorContacted: planet.floorContacted,
-              consumed: planet.consumed,
-              position: { x: planet.body.position.x, y: planet.body.position.y },
-              spritePosition: { x: planet.x, y: planet.y },
-              velocity: { x: planet.body.velocity.x, y: planet.body.velocity.y },
-              bounds: { min: { ...bounds.min }, max: { ...bounds.max } },
-              bottomGap: floor ? floor.min.y - bounds.max.y : null,
-              overlapsFloorX: floor ? bounds.max.x > floor.min.x && bounds.min.x < floor.max.x : null,
-              floorBodyStatic: scene.floorBody?.isStatic ?? null,
-            };
-          }),
-        } : null,
         hitStopTriggered: scene?.hitStopTriggered ?? 0,
         hitStopDurationMs: scene?.hitStopDurationMs ?? 0,
         hitStopActive: scene?.hitStopActive ?? false,
