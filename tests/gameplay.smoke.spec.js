@@ -198,10 +198,14 @@ test('Escape is reserved for browser fullscreen while P and M control the game',
 
   await page.keyboard.press('p');
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(true);
+  await page.keyboard.press('m');
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().muted)).toBe(true);
+  await page.keyboard.press('m');
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().muted)).toBe(false);
   await page.keyboard.press('p');
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(false);
 
-  await page.keyboard.press('m');
+  await page.keyboard.press('q');
   await expect.poll(
     () => page.evaluate(() => window.__COSMO_TEST__.snapshot().activeSceneKeys.includes('MenuScene')),
   ).toBe(true);
