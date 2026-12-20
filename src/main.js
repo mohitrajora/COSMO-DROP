@@ -118,7 +118,7 @@ function ensurePerformanceProbe(scene) {
   if (!scene) return null;
   if (scene.__cosmoPerformanceProbe) return scene.__cosmoPerformanceProbe;
 
-  const metricNames = ['sceneUpdate', 'starField', 'juiceUpdate', 'floorContacts', 'dangerState', 'matterUpdate'];
+  const metricNames = ['sceneUpdate', 'starField', 'juiceUpdate', 'floorContacts', 'dangerState', 'matterUpdate', 'rendererRender'];
   const metrics = Object.fromEntries(metricNames.map((name) => [name, { samples: 0, totalMs: 0, maxMs: 0 }]));
   let matterStartedAt = null;
   let matterEventsSupported = false;
@@ -147,6 +147,7 @@ function ensurePerformanceProbe(scene) {
   wrap(scene, 'updateFloorContacts', 'floorContacts');
   wrap(scene, 'updateDangerState', 'dangerState');
   if (scene.juice) wrap(scene.juice, 'update', 'juiceUpdate');
+  wrap(game.renderer, 'render', 'rendererRender');
 
   const engine = scene.matter?.world?.engine;
   const matterEvents = Phaser.Physics.Matter?.Matter?.Events;
