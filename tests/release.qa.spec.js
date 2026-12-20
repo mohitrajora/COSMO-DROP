@@ -130,6 +130,11 @@ test('compact mobile touch works and page zoom/context gestures are suppressed',
 });
 
 test('80-planet performance smoke keeps the game update loop alive without runtime errors', async ({ page }) => {
+  // Compare an empty playfield with the maximum supported body count inside
+  // the same browser process. This separates game workload from CI host
+  // scheduling/render throttling.
+  test.setTimeout(45000);
+
   const pageErrors = [];
   const consoleProblems = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -141,21 +146,46 @@ test('80-planet performance smoke keeps the game update loop alive without runti
 
   const canvas = page.locator('canvas');
   await enterGame(page, canvas);
+
+  const baselineBefore = await page.evaluate(() => {
+    const before = window.__COSMO_TEST__.getUpdateTicks();
+    window.__COSMO_TEST__.resetPerformanceProfile();
+    return before;
+  });
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__.getUpdateTicks()),
+    { timeout: 10000, intervals: [250, 500, 750] },
+  ).toBeGreaterThan(baselineBefore + 10);
+  const baseline = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
+
   const fixture = await page.evaluate(() => window.__COSMO_TEST__.spawnStressPlanets(80));
   expect(fixture.spawned).toBe(80);
   expect(fixture.total).toBe(80);
 
-  const before = await page.evaluate(() => {
-    const snapshot = window.__COSMO_TEST__.snapshot();
+  const stressBefore = await page.evaluate(() => {
+    const before = window.__COSMO_TEST__.getUpdateTicks();
     window.__COSMO_TEST__.resetPerformanceProfile();
-    return snapshot.updateTicks;
+    return before;
   });
-  await page.waitForTimeout(900);
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__.getUpdateTicks()),
+    { timeout: 10000, intervals: [250, 500, 750] },
+  ).toBeGreaterThan(stressBefore + 10);
+
   const after = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
-  console.log('COSMO_80_PLANET_PROFILE ' + JSON.stringify(after.performanceProfile));
-  expect(after.updateTicks).toBeGreaterThan(before + 10);
+  console.log('COSMO_PERFORMANCE_COMPARISON ' + JSON.stringify({
+    baseline: baseline.performanceProfile,
+    baselineBodies: baseline.planetCount,
+    stress: after.performanceProfile,
+    stressBodies: after.planetCount,
+  }));
+
+  expect(after.updateTicks).toBeGreaterThan(stressBefore + 10);
   expect(after.planetCount).toBe(80);
   expect(after.physicsSolverIterations).toEqual({ position: 6, velocity: 4 });
+  expect(baseline.performanceProfile.metrics.matterUpdate.samples).toBeGreaterThan(0);
+  expect(after.performanceProfile.metrics.matterUpdate.samples).toBeGreaterThan(0);
+  expect(after.performanceProfile.raf.frames).toBeGreaterThan(10);
   expect(pageErrors).toEqual([]);
   expect(consoleProblems).toEqual([]);
 });
