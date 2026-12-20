@@ -58,23 +58,39 @@ function drawHighlight(ctx, cx, cy, radius) {
   ctx.restore();
 }
 
-function drawFace(ctx, cx, cy, radius, tierIndex) {
-  if (tierIndex >= 9) return;
-  const eyeRadius = Math.max(1.7, radius * 0.085);
-  const eyeY = cy + radius * 0.015;
-  const eyeGap = radius * 0.31;
+function drawSurfaceDetails(ctx, cx, cy, radius, tierIndex, tier) {
+  if (tierIndex === 0 || tierIndex >= 9) return;
+
   ctx.save();
-  ctx.fillStyle = '#11152C';
   ctx.beginPath();
-  ctx.arc(cx - eyeGap, eyeY, eyeRadius, 0, Math.PI * 2);
-  ctx.arc(cx + eyeGap, eyeY, eyeRadius, 0, Math.PI * 2);
+  ctx.arc(cx, cy, radius * 0.985, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Small deterministic surface marks add texture without external image assets.
+  // The layout is stable between launches so planets never flicker or change shape.
+  for (let i = 0; i < 34; i += 1) {
+    const angle = (i * 2.3999632297) + (tierIndex * 0.37);
+    const distance = radius * (0.16 + (((i * 29) % 71) / 100));
+    const x = cx + Math.cos(angle) * distance;
+    const y = cy + Math.sin(angle) * distance * 0.86;
+    const markRadius = Math.max(0.8, radius * (0.006 + ((i * 7) % 5) * 0.002));
+    const light = i % 4 === 0;
+    ctx.fillStyle = rgba(light ? '#FFFFFF' : tier.accent, light ? 0.075 : 0.11);
+    ctx.beginPath();
+    ctx.arc(x, y, markRadius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // A soft terminator keeps the lit side and shadow side visually distinct.
+  const terminator = ctx.createLinearGradient(cx - radius, cy - radius * 0.25, cx + radius, cy + radius * 0.25);
+  terminator.addColorStop(0, 'rgba(255,255,255,0.055)');
+  terminator.addColorStop(0.48, 'rgba(255,255,255,0)');
+  terminator.addColorStop(1, 'rgba(1,5,18,0.16)');
+  ctx.fillStyle = terminator;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.985, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#11152C';
-  ctx.lineWidth = Math.max(1.4, radius * 0.035);
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.arc(cx, cy + radius * 0.17, radius * 0.25, 0.16, Math.PI - 0.16);
-  ctx.stroke();
+
   ctx.restore();
 }
 
@@ -366,7 +382,7 @@ function drawTierTexture(scene, tier, tierIndex) {
 
   if (tier.style !== 'neutron' && tier.style !== 'blackhole') {
     drawHighlight(ctx, cx, cy, radius);
-    drawFace(ctx, cx, cy, radius, tierIndex);
+    drawSurfaceDetails(ctx, cx, cy, radius, tierIndex, tier);
   }
 
   if (tier.style === 'blackhole') {
