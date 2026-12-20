@@ -37,7 +37,7 @@ COSMO DROP is a portrait 720×1280 drop-and-merge space puzzle built with Phaser
 - A planet must remain continuously above the danger line for 2.5 seconds; leaving the line or moving too fast resets its timer.
 - The danger warning starts after 1 second, with a pulsing line and blinking overlapping planet.
 - Game Over presents final score, best score, a NEW BEST badge when earned, and working Play Again / Main Menu actions.
-- Pause provides separate Resume, Restart and Menu controls, with keyboard shortcuts.
+- Pause provides separate Resume, Restart and Menu controls. `P` pauses/resumes, `R` restarts, and `M` returns to the menu; Escape is left to the browser/portal so CrazyGames can exit fullscreen.
 - Scene shutdown safely unregisters Matter listeners even when Phaser has already torn down the Matter world.
 
 ### Milestone 6 — Juice pass
@@ -77,6 +77,13 @@ COSMO DROP is a portrait 720×1280 drop-and-merge space puzzle built with Phaser
 
 **CrazyGames submission setup:** enable the Progress Save / Data Module option in the submission flow. If it remains disabled, the SDK throws and the game falls back to localStorage. Validate ads and progress saves in the CrazyGames Preview tool before publishing.
 
+### Milestone 11 — Cosmic Events and platform controls
+- Added timed Low Gravity, Solar Wind and Gravity Surge events that temporarily change physics and then restore the baseline.
+- Events are announced in a compact in-game status chip with a countdown and duration bar; events run on the gameplay clock and pause cleanly when gameplay is paused.
+- Solar Wind gently nudges moving planets horizontally; its direction alternates between appearances.
+- Escape is not captured or default-prevented, preserving the CrazyGames fullscreen exit behavior. `P` pauses/resumes, `R` restarts and `M` returns to the menu.
+- Added regression tests for event gravity restoration, Solar Wind direction/effect and Escape key behavior.
+
 ### Milestone 10 — Final QA and release package
 - Added a CI build audit that requires a root `dist/index.html`, relative asset references, the official CrazyGames SDK v3 loader, no source maps/symlinks, no more than 1,500 files, and a total uncompressed `dist/` size strictly below 5 MB.
 - Added release smoke coverage for CrazyGames iframe dimensions, compact portrait and rotated mobile viewports, touch dropping, blocked context-menu/wheel/gesture events, and an 80-planet scene load.
@@ -91,7 +98,7 @@ COSMO DROP is a portrait 720×1280 drop-and-merge space puzzle built with Phaser
 - First-time players see a short, one-time controls hint when their first run begins.
 - Vite's chunk warning is set to the measured Phaser bundle size; the independent release audit still enforces the strict 5 MB total bundle limit.
 
-Real-device Android frame-rate measurements and live CrazyGames Preview ad/save checks remain manual release checks. The new progression work has browser regression coverage, but difficulty balance should still be reviewed through actual play sessions.
+Real-device Android frame-rate measurements and live CrazyGames Preview ad/save checks remain manual release checks. See [docs/RELEASE_QA_V3.md](docs/RELEASE_QA_V3.md) for the device matrix, acceptance criteria and portal checklist. Browser device emulation is useful coverage, but it is not a substitute for physical Android/iOS devices.
 
 ## Run locally
 
