@@ -266,12 +266,9 @@ test('Solar Wind nudges moving planets without changing vertical gravity', async
   const canvas = page.locator('canvas');
   await enterGame(page, canvas);
   const result = await page.evaluate(() => {
-    const scene = window.__COSMO_GAME__?.scene?.getScene?.('GameScene');
     const ok = window.__COSMO_TEST__.triggerCosmicEvent('solarWind');
-    const planet = scene.spawnPlanet(360, 650, 0, false);
-    planet.setVelocity(0, 1);
-    scene.applyCosmicWind();
-    return { ok, velocityX: planet.body.velocity.x, event: scene.getCosmicEventSnapshot() };
+    const applied = window.__COSMO_TEST__.applyCosmicWindToTestPlanet();
+    return { ok, ...applied };
   });
   expect(result.ok).toBe(true);
   expect(result.event.type).toBe('solarWind');
