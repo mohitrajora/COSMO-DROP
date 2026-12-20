@@ -267,6 +267,17 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
       scene?.applyCosmicWind();
       return scene?.getCosmicEventSnapshot?.() ?? null;
     },
+    applyCosmicWindToTestPlanet() {
+      const scene = game.scene.getScene('GameScene');
+      if (!scene?.isReady || scene.cosmicEvent?.type !== 'solarWind') return null;
+      const planet = scene.spawnPlanet(360, 650, 0, false);
+      planet.setVelocity(0, 1);
+      scene.applyCosmicWind();
+      return {
+        velocityX: planet.body?.velocity?.x ?? 0,
+        event: scene.getCosmicEventSnapshot(),
+      };
+    },
     snapshot() {
       const scene = game.scene.getScene('GameScene');
       const performanceProbe = ensurePerformanceProbe(scene);
