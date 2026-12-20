@@ -25,9 +25,11 @@ export default class MenuScene extends Phaser.Scene {
     this.crazyGamesSDK = this.registry.get('crazyGamesSDK') ?? null;
     this.audioSystem?.setMuted(this.saveData.muted);
     this.audioSystem?.setMusicEnabled(this.musicEnabled);
+
     this.createSpaceBackground();
     this.createNebula();
     this.createDriftingPlanets();
+    this.createBrandHeader();
     this.createLogo();
     this.createMenu();
     this.createFooter();
@@ -39,14 +41,22 @@ export default class MenuScene extends Phaser.Scene {
   }
 
   createSpaceBackground() {
-    const background = this.add.graphics().setDepth(-20);
-    background.fillGradientStyle(0x0b1230, 0x0b1230, 0x1b1040, 0x1b1040, 1);
+    const background = this.add.graphics().setDepth(-30);
+    background.fillGradientStyle(0x070b1c, 0x101833, 0x171437, 0x090d22, 1);
     background.fillRect(0, 0, GAME.width, GAME.height);
 
+    const vignette = this.add.graphics().setDepth(-28);
+    vignette.fillStyle(0x050817, 0.38);
+    vignette.fillRect(0, 0, 22, GAME.height);
+    vignette.fillRect(GAME.width - 22, 0, 22, GAME.height);
+    vignette.fillStyle(0x050817, 0.22);
+    vignette.fillRect(0, 0, GAME.width, 18);
+    vignette.fillRect(0, GAME.height - 18, GAME.width, 18);
+
     const layers = [
-      { count: GAME.backgroundStars.farCount, radius: 1.0, alpha: 0.34, speed: GAME.backgroundStars.farSpeed },
-      { count: GAME.backgroundStars.midCount, radius: 1.55, alpha: 0.52, speed: GAME.backgroundStars.midSpeed },
-      { count: GAME.backgroundStars.nearCount, radius: 2.1, alpha: 0.75, speed: GAME.backgroundStars.nearSpeed },
+      { count: 96, radius: 0.85, alpha: 0.28, speed: 0.035 },
+      { count: 58, radius: 1.35, alpha: 0.46, speed: 0.075 },
+      { count: 26, radius: 1.9, alpha: 0.68, speed: 0.13 },
     ];
 
     layers.forEach((layer, layerIndex) => {
@@ -56,95 +66,197 @@ export default class MenuScene extends Phaser.Scene {
           randomBetween(10, GAME.width - 10),
           randomBetween(0, GAME.height),
           layer.radius * randomBetween(0.7, 1.3),
-          0xffffff,
+          0xdceaff,
           layer.alpha,
-        ).setDepth(-15 + layerIndex);
+        ).setDepth(-20 + layerIndex);
         stars.push({
           object: star,
-          speed: layer.speed * randomBetween(0.7, 1.35),
+          speed: layer.speed * randomBetween(0.65, 1.35),
           phase: randomBetween(0, Math.PI * 2),
           baseAlpha: layer.alpha,
         });
       }
       this.starLayers.push(stars);
     });
+
+    const distantStars = this.add.graphics().setDepth(-18);
+    for (let i = 0; i < 18; i += 1) {
+      const x = Phaser.Math.Between(24, GAME.width - 24);
+      const y = Phaser.Math.Between(180, 900);
+      const size = Phaser.Math.FloatBetween(2, 4);
+      distantStars.fillStyle(0x8feaff, Phaser.Math.FloatBetween(0.08, 0.18));
+      distantStars.fillCircle(x, y, size);
+    }
   }
 
   createNebula() {
-    const nebula = this.add.graphics().setDepth(-10);
-    nebula.fillStyle(0x7651c8, 0.10);
-    nebula.fillEllipse(175, 440, 470, 330);
-    nebula.fillStyle(0x247eac, 0.075);
-    nebula.fillEllipse(555, 735, 450, 340);
-    nebula.fillStyle(0xc34b9b, 0.055);
-    nebula.fillEllipse(360, 1040, 560, 260);
+    const nebula = this.add.graphics().setDepth(-12);
+    nebula.fillStyle(0x6544b7, 0.12);
+    nebula.fillEllipse(360, 560, 650, 420);
+    nebula.fillStyle(0x247eac, 0.09);
+    nebula.fillEllipse(360, 760, 570, 360);
+    nebula.fillStyle(0xb34c9b, 0.055);
+    nebula.fillEllipse(360, 980, 620, 300);
 
-    const orbitalArcs = this.add.graphics().setDepth(-5);
-    orbitalArcs.lineStyle(1, 0x8794ff, 0.085);
-    orbitalArcs.strokeEllipse(360, 650, 650, 390);
-    orbitalArcs.strokeEllipse(360, 650, 710, 450);
+    const orbitalArcs = this.add.graphics().setDepth(-8);
+    orbitalArcs.lineStyle(1, 0x8f9cff, 0.13);
+    orbitalArcs.strokeEllipse(360, 626, 590, 250);
+    orbitalArcs.strokeEllipse(360, 626, 660, 330);
+    orbitalArcs.lineStyle(1, 0x5bd7e9, 0.08);
+    orbitalArcs.strokeEllipse(360, 626, 710, 390);
+  }
+
+  createOrbitalPlanet(spec, index) {
+    const container = this.add.container(spec.x, spec.y).setDepth(3);
+    const glow = this.add.circle(0, 0, spec.radius * 1.7, spec.color, 0.075);
+    const shadow = this.add.circle(spec.radius * 0.08, spec.radius * 0.13, spec.radius, 0x020511, 0.32);
+    const body = this.add.circle(-spec.radius * 0.04, -spec.radius * 0.04, spec.radius, spec.color, 1);
+    body.setStrokeStyle(2, 0xffffff, 0.22);
+
+    const atmosphere = this.add.circle(-spec.radius * 0.04, -spec.radius * 0.04, spec.radius * 0.92, 0xffffff, 0);
+    atmosphere.setStrokeStyle(Math.max(2, spec.radius * 0.055), spec.highlight ?? 0xb8f5ff, 0.38);
+    const highlight = this.add.ellipse(
+      -spec.radius * 0.31,
+      -spec.radius * 0.36,
+      spec.radius * 0.76,
+      spec.radius * 0.32,
+      0xffffff,
+      0.18,
+    );
+
+    container.add([glow, shadow, body, atmosphere, highlight]);
+    if (spec.ring) {
+      const backRing = this.add.ellipse(0, 0, spec.radius * 3.0, spec.radius * 0.82, 0x000000, 0);
+      backRing.setStrokeStyle(Math.max(4, spec.radius * 0.12), spec.ring, 0.42);
+      backRing.setAngle(-18);
+      const frontRing = this.add.ellipse(0, 0, spec.radius * 3.0, spec.radius * 0.82, 0x000000, 0);
+      frontRing.setStrokeStyle(Math.max(2, spec.radius * 0.055), 0xffe4b0, 0.68);
+      frontRing.setAngle(-18);
+      container.addAt(backRing, 1);
+      container.add(frontRing);
+    }
+
+    this.driftingPlanets.push({
+      container,
+      originY: spec.y,
+      phase: index * 1.55,
+      speed: 0.00032 + index * 0.00005,
+      amplitude: spec.amplitude ?? 12,
+      rotation: spec.rotation ?? 0.035,
+    });
   }
 
   createDriftingPlanets() {
     const planets = [
-      { x: 105, y: 220, radius: 34, color: 0x5b7cff, ring: false },
-      { x: 610, y: 430, radius: 51, color: 0xd9aa70, ring: true },
-      { x: 112, y: 920, radius: 44, color: 0x45a9f5, ring: true },
-      { x: 620, y: 1080, radius: 27, color: 0xff805b, ring: false },
+      { x: 155, y: 625, radius: 31, color: 0x5d8df8, highlight: 0xb5e7ff, ring: null, amplitude: 15 },
+      { x: 565, y: 585, radius: 45, color: 0xd7a66f, highlight: 0xffe3b2, ring: 0xe7c88b, amplitude: 12 },
+      { x: 360, y: 620, radius: 88, color: 0x287fc4, highlight: 0xb3e8ff, ring: 0x9bd3f0, amplitude: 7, rotation: 0.012 },
+      { x: 220, y: 725, radius: 17, color: 0xff8a66, highlight: 0xffd2be, ring: null, amplitude: 9 },
+      { x: 490, y: 725, radius: 22, color: 0x8d72df, highlight: 0xd2c8ff, ring: null, amplitude: 10 },
     ];
+    planets.forEach((planet, index) => this.createOrbitalPlanet(planet, index));
 
-    planets.forEach((spec, index) => {
-      const container = this.add.container(spec.x, spec.y).setDepth(2);
-      const glow = this.add.circle(0, 0, spec.radius * 1.55, spec.color, 0.09);
-      const body = this.add.circle(0, 0, spec.radius, spec.color, 1);
-      body.setStrokeStyle(2, 0xffffff, 0.3);
-      const highlight = this.add.ellipse(
-        -spec.radius * 0.27, -spec.radius * 0.34,
-        spec.radius * 0.75, spec.radius * 0.4, 0xffffff, 0.2,
-      );
-      container.add([glow, body, highlight]);
-
-      if (spec.ring) {
-        const ring = this.add.ellipse(0, 0, spec.radius * 3, spec.radius * 0.82, 0x000000, 0);
-        ring.setStrokeStyle(Math.max(4, spec.radius * 0.13), 0xf0d18d, 0.82);
-        ring.setAngle(-22);
-        container.addAt(ring, 1);
-      }
-
-      this.driftingPlanets.push({
-        container,
-        originY: spec.y,
-        phase: index * 1.55,
-        speed: 0.00042 + index * 0.00007,
-      });
+    const orbit = this.add.graphics().setDepth(2);
+    orbit.lineStyle(1.4, 0x8bdcf2, 0.24);
+    orbit.strokeEllipse(360, 624, 430, 148);
+    orbit.lineStyle(1, 0x9a8dff, 0.18);
+    orbit.strokeEllipse(360, 624, 520, 192);
+    const glint = this.add.circle(575, 625, 4, 0xbaf4ff, 0.88).setDepth(4);
+    this.tweens.add({
+      targets: glint,
+      alpha: 0.25,
+      scale: 0.55,
+      duration: 1250,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.inOut',
     });
   }
 
-  createLogo() {
-    const title = this.add.text(360, GAME.menu.titleY, 'COSMO\nDROP', {
-      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
-      fontSize: '112px',
-      fontStyle: 'bold',
-      align: 'center',
-      lineSpacing: -8,
-      color: '#f7f8ff',
-      stroke: '#29366f',
-      strokeThickness: 10,
-      shadow: { offsetX: 0, offsetY: 12, color: '#000000', blur: 22, fill: true },
-    }).setOrigin(0.5).setDepth(10);
+  createBrandHeader() {
+    const line = this.add.graphics().setDepth(10);
+    line.lineStyle(1, 0x8494cf, 0.24);
+    line.lineBetween(54, 164, 666, 164);
 
-    const tagline = this.add.text(360, GAME.menu.titleY + 145, 'A LITTLE DROP. A BIG UNIVERSE.', {
+    this.add.text(56, 132, 'ORBITAL ARCADE', {
       fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
-      fontSize: '22px',
+      fontSize: '15px',
+      fontStyle: 'bold',
+      letterSpacing: 3,
+      color: '#a9b8e8',
+    }).setOrigin(0, 0.5).setDepth(10);
+
+    this.add.text(664, 132, 'PUZZLE SERIES  /  01', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '11px',
+      fontStyle: 'bold',
+      letterSpacing: 1.2,
+      color: '#6676a8',
+    }).setOrigin(1, 0.5).setDepth(10);
+
+    this.createMusicToggle();
+    this.createSoundToggle();
+  }
+
+  createLogo() {
+    const eyebrow = this.add.text(360, GAME.menu.titleY - 115, 'THE NEXT EVOLUTION OF MERGE', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '13px',
       fontStyle: 'bold',
       letterSpacing: 4,
       color: '#8feaff',
     }).setOrigin(0.5).setDepth(10);
 
+    const title = this.add.text(360, GAME.menu.titleY - 24, 'COSMO', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '92px',
+      fontStyle: 'bold',
+      letterSpacing: 3,
+      color: '#f4f7ff',
+      stroke: '#293b75',
+      strokeThickness: 5,
+      shadow: { offsetX: 0, offsetY: 10, color: '#000000', blur: 20, fill: true },
+    }).setOrigin(0.5).setDepth(10);
+
+    const secondLine = this.add.text(360, GAME.menu.titleY + 62, 'DROP', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '92px',
+      fontStyle: 'bold',
+      letterSpacing: 8,
+      color: '#8feaff',
+      stroke: '#20345f',
+      strokeThickness: 5,
+      shadow: { offsetX: 0, offsetY: 8, color: '#000000', blur: 18, fill: true },
+    }).setOrigin(0.5).setDepth(10);
+
+    const tagline = this.add.text(360, GAME.menu.titleY + 145, 'DROP PLANETS. BUILD A UNIVERSE.', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '17px',
+      fontStyle: 'bold',
+      letterSpacing: 2.5,
+      color: '#aebbe6',
+    }).setOrigin(0.5).setDepth(10);
+
     this.tweens.add({
-      targets: [title, tagline],
-      y: '+=9',
-      duration: 2300,
+      targets: [title, secondLine],
+      y: '+=5',
+      duration: 2600,
+      ease: 'Sine.inOut',
+      yoyo: true,
+      repeat: -1,
+    });
+    this.tweens.add({
+      targets: eyebrow,
+      alpha: 0.65,
+      duration: 1800,
+      ease: 'Sine.inOut',
+      yoyo: true,
+      repeat: -1,
+    });
+    this.tweens.add({
+      targets: tagline,
+      alpha: 0.72,
+      duration: 2200,
       ease: 'Sine.inOut',
       yoyo: true,
       repeat: -1,
@@ -154,35 +266,46 @@ export default class MenuScene extends Phaser.Scene {
   createMenu() {
     this.createPlayButton();
     this.createBestScore();
-    this.createSoundToggle();
-    this.createMusicToggle();
   }
 
   createPlayButton() {
     const button = this.add.container(360, GAME.menu.playY).setDepth(20);
-    const shadow = this.add.rectangle(0, 10, GAME.menu.buttonWidth, GAME.menu.buttonHeight, 0x050817, 0.7);
-    const outer = this.add.rectangle(0, 0, GAME.menu.buttonWidth, GAME.menu.buttonHeight, 0x5965c8, 1);
-    outer.setStrokeStyle(3, 0xb4c6ff, 0.85);
-    const inner = this.add.rectangle(0, -4, GAME.menu.buttonWidth - 12, GAME.menu.buttonHeight - 12, 0x283b82, 1);
-    const label = this.add.text(0, -5, 'PLAY', {
+    const halo = this.add.ellipse(0, 7, GAME.menu.buttonWidth * 1.08, GAME.menu.buttonHeight * 1.35, 0x54c9eb, 0.12);
+    const shadow = this.add.rectangle(0, 12, GAME.menu.buttonWidth, GAME.menu.buttonHeight, 0x030611, 0.78);
+    const outer = this.add.rectangle(0, 0, GAME.menu.buttonWidth, GAME.menu.buttonHeight, 0x5e9ee6, 1);
+    outer.setStrokeStyle(2, 0xc8f5ff, 0.9);
+    const inner = this.add.rectangle(0, -3, GAME.menu.buttonWidth - 8, GAME.menu.buttonHeight - 8, 0x173b69, 1);
+    inner.setStrokeStyle(1, 0x8de7ff, 0.62);
+    const topSheen = this.add.rectangle(0, -42, GAME.menu.buttonWidth - 26, 2, 0xd7fbff, 0.42);
+    const label = this.add.text(0, -7, 'START MISSION', {
       fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
-      fontSize: '48px',
+      fontSize: '31px',
       fontStyle: 'bold',
+      letterSpacing: 4,
       color: '#ffffff',
-      stroke: '#17235c',
-      strokeThickness: 4,
+      shadow: { offsetX: 0, offsetY: 2, color: '#07162e', blur: 8, fill: true },
     }).setOrigin(0.5);
-    button.add([shadow, outer, inner, label]);
+    const sublabel = this.add.text(0, 27, 'DROP YOUR FIRST PLANET', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '10px',
+      fontStyle: 'bold',
+      letterSpacing: 2.2,
+      color: '#a8eaff',
+    }).setOrigin(0.5);
+    button.add([halo, shadow, outer, inner, topSheen, label, sublabel]);
 
+    // Keep the original hit target stable for mouse, touch and release tests.
     const hitArea = this.add.rectangle(
       360, GAME.menu.playY, GAME.menu.buttonWidth, GAME.menu.buttonHeight, 0xffffff, 0.001,
     ).setDepth(21).setInteractive({ useHandCursor: true });
 
     hitArea.on('pointerover', () => {
-      this.tweens.add({ targets: button, scale: 1.035, duration: 130, ease: 'Quad.Out' });
+      this.tweens.add({ targets: button, scale: 1.035, duration: 140, ease: 'Quad.Out' });
+      halo.setAlpha(0.2);
     });
     hitArea.on('pointerout', () => {
-      this.tweens.add({ targets: button, scale: 1, duration: 150, ease: 'Quad.Out' });
+      this.tweens.add({ targets: button, scale: 1, duration: 160, ease: 'Quad.Out' });
+      halo.setAlpha(0.12);
     });
     hitArea.on('pointerdown', () => this.startGame());
   }
@@ -192,50 +315,69 @@ export default class MenuScene extends Phaser.Scene {
     const bestPlanet = PLANET_TIERS[saved.bestTier]?.name ?? PLANET_TIERS[0].name;
     const nextGoalTier = getNextMilestoneTier(saved.bestTier);
 
-    this.bestScoreText = this.add.text(360, GAME.menu.bestY, 'BEST  ' + saved.bestScore.toLocaleString(), {
+    const panel = this.add.rectangle(360, 965, 560, 112, 0x111a38, 0.82)
+      .setStrokeStyle(1, 0x7485bf, 0.34)
+      .setDepth(14);
+    const accent = this.add.rectangle(82, 965, 3, 70, 0x75dff0, 0.8).setDepth(15);
+
+    this.add.text(112, 929, 'PERSONAL RECORD', {
       fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
-      fontSize: '28px',
+      fontSize: '12px',
       fontStyle: 'bold',
-      color: '#ffd978',
-      letterSpacing: 3,
-    }).setOrigin(0.5).setDepth(20);
-    this.bestPlanetText = this.add.text(360, 1000, 'BEST PLANET  ·  ' + bestPlanet.toUpperCase(), {
+      letterSpacing: 2.4,
+      color: '#8798c5',
+    }).setDepth(20);
+
+    this.bestScoreText = this.add.text(112, 958, saved.bestScore.toLocaleString(), {
       fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
-      fontSize: '16px',
+      fontSize: '34px',
       fontStyle: 'bold',
-      color: '#b8c8ff',
-      letterSpacing: 1.5,
-    }).setOrigin(0.5).setDepth(20);
+      color: '#ffe09a',
+      shadow: { color: '#ffbd58', blur: 10, fill: true },
+    }).setDepth(20);
+
+    this.bestPlanetText = this.add.text(610, 950, 'BEST PLANET  ·  ' + bestPlanet.toUpperCase(), {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '13px',
+      fontStyle: 'bold',
+      align: 'right',
+      color: '#d4e2ff',
+      letterSpacing: 0.8,
+    }).setOrigin(1, 0).setDepth(20);
+
     this.nextGoalText = this.add.text(
-      360,
-      1026,
+      610,
+      979,
       nextGoalTier === null
         ? 'ALL PLANETS DISCOVERED'
         : 'NEXT GOAL  ·  REACH ' + PLANET_TIERS[nextGoalTier].name.toUpperCase(),
       {
         fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
-        fontSize: '14px',
+        fontSize: '11px',
         fontStyle: 'bold',
+        align: 'right',
         color: '#8feaff',
-        letterSpacing: 1.3,
+        letterSpacing: 0.5,
       },
-    ).setOrigin(0.5).setDepth(20);
+    ).setOrigin(1, 0).setDepth(20);
   }
 
   createSoundToggle() {
     const button = this.add.container(640, 92).setDepth(20);
-    const circle = this.add.circle(0, 0, 36, COLORS.panel, 0.92)
-      .setStrokeStyle(2, COLORS.panelEdge, 0.9);
+    const circle = this.add.circle(0, 0, 30, 0x172342, 0.96)
+      .setStrokeStyle(1.5, 0x91a5dd, 0.72);
     const icon = this.add.text(0, -1, this.soundEnabled ? '♪' : '×', {
-      fontSize: '36px',
+      fontSize: '30px',
       color: this.soundEnabled ? '#ffffff' : '#ff8b9e',
       fontStyle: 'bold',
     }).setOrigin(0.5);
     button.add([circle, icon]);
     this.soundIcon = icon;
 
-    const hitArea = this.add.circle(640, 92, 43, 0xffffff, 0.001)
+    const hitArea = this.add.circle(640, 92, 39, 0xffffff, 0.001)
       .setDepth(21).setInteractive({ useHandCursor: true });
+    hitArea.on('pointerover', () => circle.setStrokeStyle(2, 0x8feaff, 1));
+    hitArea.on('pointerout', () => circle.setStrokeStyle(1.5, 0x91a5dd, 0.72));
     hitArea.on('pointerdown', () => {
       this.audioSystem?.unlock();
       this.audioSystem?.uiClick();
@@ -252,10 +394,10 @@ export default class MenuScene extends Phaser.Scene {
 
   createMusicToggle() {
     const button = this.add.container(545, 92).setDepth(20);
-    const circle = this.add.circle(0, 0, 32, COLORS.panel, 0.92)
-      .setStrokeStyle(2, this.musicEnabled ? 0x62d8df : COLORS.panelEdge, 0.9);
+    const circle = this.add.circle(0, 0, 27, 0x172342, 0.96)
+      .setStrokeStyle(1.5, this.musicEnabled ? 0x62d8df : 0x65739f, 0.82);
     const icon = this.add.text(0, -1, '♫', {
-      fontSize: '31px',
+      fontSize: '27px',
       color: this.musicEnabled ? '#8feaff' : '#8a94bc',
       fontStyle: 'bold',
     }).setOrigin(0.5);
@@ -263,8 +405,10 @@ export default class MenuScene extends Phaser.Scene {
     this.musicToggleCircle = circle;
     this.musicIcon = icon;
 
-    const hitArea = this.add.circle(545, 92, 40, 0xffffff, 0.001)
+    const hitArea = this.add.circle(545, 92, 36, 0xffffff, 0.001)
       .setDepth(21).setInteractive({ useHandCursor: true });
+    hitArea.on('pointerover', () => circle.setStrokeStyle(2, 0x8feaff, 1));
+    hitArea.on('pointerout', () => circle.setStrokeStyle(1.5, this.musicEnabled ? 0x62d8df : 0x65739f, 0.82));
     hitArea.on('pointerdown', () => {
       this.audioSystem?.unlock();
       this.audioSystem?.uiClick();
@@ -274,7 +418,7 @@ export default class MenuScene extends Phaser.Scene {
         musicEnabled: this.musicEnabled,
       });
       this.audioSystem?.setMusicEnabled(this.musicEnabled);
-      circle.setStrokeStyle(2, this.musicEnabled ? 0x62d8df : COLORS.panelEdge, 0.9);
+      circle.setStrokeStyle(1.5, this.musicEnabled ? 0x62d8df : 0x65739f, 0.82);
       icon.setColor(this.musicEnabled ? '#8feaff' : '#8a94bc');
     });
   }
@@ -286,7 +430,7 @@ export default class MenuScene extends Phaser.Scene {
     this.audioSystem?.setMuted(saveData.muted);
     this.audioSystem?.setMusicEnabled(this.musicEnabled);
 
-    this.bestScoreText?.setText('BEST  ' + saveData.bestScore.toLocaleString());
+    this.bestScoreText?.setText(saveData.bestScore.toLocaleString());
     const bestPlanet = PLANET_TIERS[saveData.bestTier]?.name ?? PLANET_TIERS[0].name;
     const nextGoalTier = getNextMilestoneTier(saveData.bestTier);
     this.bestPlanetText?.setText('BEST PLANET  ·  ' + bestPlanet.toUpperCase());
@@ -295,32 +439,51 @@ export default class MenuScene extends Phaser.Scene {
       : 'NEXT GOAL  ·  REACH ' + PLANET_TIERS[nextGoalTier].name.toUpperCase());
     this.soundIcon?.setText(this.soundEnabled ? '♪' : '×');
     this.soundIcon?.setColor(this.soundEnabled ? '#ffffff' : '#ff8b9e');
-    this.musicToggleCircle?.setStrokeStyle(2, this.musicEnabled ? 0x62d8df : COLORS.panelEdge, 0.9);
+    this.musicToggleCircle?.setStrokeStyle(1.5, this.musicEnabled ? 0x62d8df : 0x65739f, 0.82);
     this.musicIcon?.setColor(this.musicEnabled ? '#8feaff' : '#8a94bc');
   }
 
   createFooter() {
-    this.add.text(360, GAME.menu.instructionsY,
-      'DROP PLANETS. MATCH TWO OF THE SAME TO MERGE THEM.\nDON’T OVERFLOW!', {
-        fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
-        fontSize: '20px',
-        fontStyle: 'bold',
-        align: 'center',
-        color: '#b7c2e8',
-        lineSpacing: 12,
-      }).setOrigin(0.5).setDepth(10);
+    const instruction = this.add.text(360, GAME.menu.instructionsY, 'MATCH TWO PLANETS TO CREATE A BIGGER WORLD', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '14px',
+      fontStyle: 'bold',
+      align: 'center',
+      letterSpacing: 1.2,
+      color: '#c0cbe9',
+    }).setOrigin(0.5).setDepth(10);
 
+    const controls = this.add.text(360, GAME.menu.instructionsY + 28, 'AIM  ·  DROP  ·  MERGE  ·  REPEAT', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '11px',
+      fontStyle: 'bold',
+      align: 'center',
+      letterSpacing: 3,
+      color: '#7181b5',
+    }).setOrigin(0.5).setDepth(10);
+
+    const footerLine = this.add.graphics().setDepth(9);
+    footerLine.lineStyle(1, 0x7385bb, 0.18);
+    footerLine.lineBetween(150, 1172, 570, 1172);
     this.add.text(360, 1208, 'A COSMIC PUZZLE ADVENTURE', {
       fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
-      fontSize: '15px',
+      fontSize: '12px',
+      fontStyle: 'bold',
       letterSpacing: 4,
-      color: '#65719f',
+      color: '#56658e',
     }).setOrigin(0.5).setDepth(10);
+
+    this.tweens.add({
+      targets: [instruction, controls],
+      alpha: 0.78,
+      duration: 2100,
+      ease: 'Sine.inOut',
+      yoyo: true,
+      repeat: -1,
+    });
   }
 
   startGame() {
-    // The menu keeps the basic controls visible before play; remember that
-    // the player has now seen the first-run instructions.
     this.audioSystem?.unlock();
     this.audioSystem?.uiClick();
     this.registry.set('showFirstRunHint', !this.saveData.tutorialSeen);
@@ -351,8 +514,7 @@ export default class MenuScene extends Phaser.Scene {
   }
 
   handleResize() {
-    // Phaser.Scale.FIT keeps the 720x1280 logical composition intact.
-    // This hook is intentionally reserved for future layout-specific adjustments.
+    // Phaser.Scale.FIT preserves the tested 720x1280 logical composition.
   }
 
   update(time) {
@@ -364,9 +526,9 @@ export default class MenuScene extends Phaser.Scene {
       });
     });
 
-    this.driftingPlanets.forEach(({ container, originY, phase, speed }) => {
-      container.y = originY + Math.sin(time * speed + phase) * 13;
-      container.rotation = Math.sin(time * speed * 0.7 + phase) * 0.045;
+    this.driftingPlanets.forEach(({ container, originY, phase, speed, amplitude, rotation }) => {
+      container.y = originY + Math.sin(time * speed + phase) * amplitude;
+      container.rotation = Math.sin(time * speed * 0.7 + phase) * rotation;
     });
   }
 }
