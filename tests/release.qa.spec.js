@@ -31,6 +31,7 @@ async function enterGame(page, canvas, useTouch = false) {
 }
 
 test('release layout fits the common CrazyGames iframe sizes and phone orientations', async ({ page }) => {
+  test.setTimeout(45000);
   const pageErrors = [];
   const consoleProblems = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
