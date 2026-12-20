@@ -37,6 +37,15 @@ export const GAME = {
     floatingTextDurationMs: 850,
     floatingTextRisePx: 55,
   },
+  cosmicEvents: {
+    firstDelayMs: 15000,
+    durationMs: 7000,
+    cooldownMs: 18000,
+    lowGravityMultiplier: 0.58,
+    gravitySurgeMultiplier: 1.3,
+    solarWindAccelerationPerFrame: 0.008,
+    solarWindMaxVelocity: 7.5,
+  },
   powerUps: {
     startingCharges: 1,
     maxCharges: 3,
