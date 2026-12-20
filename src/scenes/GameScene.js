@@ -297,27 +297,93 @@ export default class GameScene extends Phaser.Scene {
   }
 
   createHeader() {
+    const headerChrome = this.add.graphics().setDepth(-1);
+    headerChrome.fillStyle(0x101a39, 0.84);
+    headerChrome.fillRoundedRect(28, 24, 664, 224, 28);
+    headerChrome.lineStyle(1.5, 0x8a9bd8, 0.27);
+    headerChrome.strokeRoundedRect(28, 24, 664, 224, 28);
+    headerChrome.lineStyle(1, 0x65d7ed, 0.16);
+    headerChrome.lineBetween(52, 101, 668, 101);
+    headerChrome.lineBetween(52, 244, 668, 244);
+
     this.pauseButtonText = this.makeRoundButton(58, 54, 'Ⅱ', 27);
-    this.add.text(360, 52, 'COSMO DROP', {
-      fontFamily: 'Trebuchet MS, sans-serif', fontSize: '42px', fontStyle: 'bold',
-      color: '#f7f8ff', letterSpacing: 4, shadow: { color: '#8794ff', blur: 18, fill: true },
+    this.add.text(360, 56, 'COSMO DROP', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '34px',
+      fontStyle: 'bold',
+      color: '#f4f7ff',
+      letterSpacing: 4,
+      shadow: { color: '#7f8fff', blur: 18, fill: true },
     }).setOrigin(0.5);
     this.soundButtonText = this.makeRoundButton(662, 54, this.muted ? '×' : '◖))', 24);
-    this.add.text(56, 130, 'BEST', { fontSize: '20px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4 });
-    this.bestText = this.add.text(56, 164, this.best.toLocaleString(), { fontSize: '34px', fontStyle: 'bold', color: '#ffd84d' });
-    this.add.text(360, 115, 'SCORE', { fontSize: '20px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4 }).setOrigin(0.5);
-    this.scoreText = this.add.text(360, 145, '0', { fontSize: '72px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5, 0);
-    this.comboText = this.add.text(360, 232, '', {
-      fontSize: '17px', fontStyle: 'bold', color: '#ffd34d', letterSpacing: 2,
+
+    this.add.text(62, 127, 'BEST RUN', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '14px',
+      fontStyle: 'bold',
+      color: '#9baedb',
+      letterSpacing: 2.5,
+    });
+    this.bestText = this.add.text(62, 153, this.best.toLocaleString(), {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '32px',
+      fontStyle: 'bold',
+      color: '#ffe09a',
+      shadow: { color: '#ffc55d', blur: 9, fill: true },
+    });
+
+    this.add.text(360, 119, 'SCORE', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '14px',
+      fontStyle: 'bold',
+      color: '#9baedb',
+      letterSpacing: 3,
+    }).setOrigin(0.5);
+    this.scoreText = this.add.text(360, 139, '0', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '64px',
+      fontStyle: 'bold',
+      color: '#ffffff',
+      shadow: { color: '#8feaff', blur: 14, fill: true },
+    }).setOrigin(0.5, 0);
+
+    this.comboText = this.add.text(360, 221, '', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '16px',
+      fontStyle: 'bold',
+      color: '#ffd34d',
+      letterSpacing: 2,
       shadow: { color: '#ffd34d', blur: 12, fill: true },
     }).setOrigin(0.5).setVisible(false);
-    this.add.text(560, 130, 'NEXT', { fontSize: '20px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4 }).setOrigin(0.5);
-    this.nextIcon = this.add.image(560, 220, 'cosmo-' + this.nextLevel).setScale(0.82);
+
+    this.add.text(570, 127, 'COMING UP', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '13px',
+      fontStyle: 'bold',
+      color: '#9baedb',
+      letterSpacing: 2,
+    }).setOrigin(0.5);
+    this.nextIcon = this.add.image(570, 184, 'cosmo-' + this.nextLevel)
+      .setDisplaySize(62, 62)
+      .setDepth(2);
   }
 
-  createChamber() {
-    // Keep side walls in Matter's bounds, but use an explicit static floor
-    // body so the collision surface and visible base are exactly aligned.
+    createChamber() {
+    // Visual frame only: Matter bounds and the physical floor remain unchanged.
+    const chamberChrome = this.add.graphics().setDepth(-5);
+    chamberChrome.fillStyle(0x0b1430, 0.78);
+    chamberChrome.fillRoundedRect(91, 448, 538, 590, 28);
+    chamberChrome.lineStyle(2, 0x6e82c9, 0.42);
+    chamberChrome.strokeRoundedRect(91, 448, 538, 590, 28);
+    chamberChrome.lineStyle(1, 0x7be7f2, 0.2);
+    chamberChrome.strokeRoundedRect(101, 458, 518, 570, 22);
+
+    const innerGlow = this.add.graphics().setDepth(-4);
+    innerGlow.fillStyle(0x35568f, 0.08);
+    innerGlow.fillRoundedRect(112, 466, 496, 550, 18);
+    innerGlow.fillStyle(0x8a63d2, 0.045);
+    innerGlow.fillEllipse(360, 760, 470, 460);
+
     this.matter.world.setBounds(
       BOX.left, BOX.top, BOX.right - BOX.left, BOX.bottom - BOX.top,
       22, true, true, false, false,
@@ -326,72 +392,118 @@ export default class GameScene extends Phaser.Scene {
       360, 1008, BOX.right - BOX.left, 28,
       { isStatic: true, friction: 0.85, restitution: 0.04 },
     );
-    this.add.rectangle(360, 735, 528, 555, 0x26275e, 0.36).setDepth(-2);
-    this.add.rectangle(108, 735, 24, 555, 0x5965a6, 0.72).setDepth(7);
-    this.add.rectangle(612, 735, 24, 555, 0x5965a6, 0.72).setDepth(7);
-    this.add.rectangle(360, 1008, 528, 28, 0x5965a6, 0.78).setDepth(7);
+
+    this.add.rectangle(360, 735, 528, 555, 0x202953, 0.3).setDepth(-2);
+    this.add.rectangle(108, 735, 24, 555, 0x4c659b, 0.76)
+      .setStrokeStyle(1, 0xa5caff, 0.4).setDepth(7);
+    this.add.rectangle(612, 735, 24, 555, 0x4c659b, 0.76)
+      .setStrokeStyle(1, 0xa5caff, 0.4).setDepth(7);
+    this.add.rectangle(360, 1008, 528, 28, 0x49618f, 0.92)
+      .setStrokeStyle(1.5, 0xc1e3ff, 0.48).setDepth(7);
+
+    const floorLight = this.add.graphics().setDepth(8);
+    floorLight.lineStyle(2, 0xbdeaff, 0.42);
+    floorLight.lineBetween(112, 994, 608, 994);
+    floorLight.lineStyle(1, 0x90a8e5, 0.24);
+    floorLight.lineBetween(124, 1017, 596, 1017);
+
     this.add.rectangle(360, DANGER_Y, 480, 2, 0x4f5ca8, 0.8).setDepth(2);
     this.dangerGraphics = this.add.graphics().setDepth(8);
-    this.dangerGraphics.lineStyle(2, 0xff536e, 1);
+    this.dangerGraphics.lineStyle(2, 0xff6481, 0.96);
     for (let x = BOX.left; x < BOX.right; x += 12) {
       this.dangerGraphics.lineBetween(x, DANGER_Y, x + 6, DANGER_Y);
     }
     this.dangerLabel = this.add.text(598, DANGER_Y - 26, 'DANGER LINE', {
-      fontSize: '15px', fontStyle: 'bold', color: '#ff6c83', letterSpacing: 3,
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '13px',
+      fontStyle: 'bold',
+      color: '#ff8296',
+      letterSpacing: 2.5,
+      shadow: { color: '#ff345f', blur: 8, fill: true },
     }).setOrigin(1, 0).setDepth(9);
     this.dangerWarningText = this.add.text(360, BOX.top + 24, 'TOO HIGH — DROP BELOW THE LINE', {
-      fontSize: '16px', fontStyle: 'bold', color: '#ff758c',
-      letterSpacing: 1.5, shadow: { color: '#ff345f', blur: 12, fill: true },
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '15px',
+      fontStyle: 'bold',
+      color: '#ff9aac',
+      letterSpacing: 1.5,
+      shadow: { color: '#ff345f', blur: 12, fill: true },
     }).setOrigin(0.5).setDepth(11).setVisible(false);
     this.aimGuide = this.add.graphics().setDepth(6);
   }
 
-  createBottomHudShelf() {
-    // Planet artwork (including glows and orbital rings) must never visually
-    // compete with the evolution strip or power controls below the chamber.
+    createBottomHudShelf() {
+    // A distinct control shelf separates the physical playfield from progress UI.
     this.hudShelf = this.add.rectangle(
       W / 2,
       (1034 + H) / 2,
       W,
       H - 1034,
-      0x101431,
+      0x0b122c,
       0.985,
-    ).setDepth(12);
+    ).setDepth(12).setStrokeStyle(1, 0x6278b7, 0.3);
 
     this.hudShelfTopLine = this.add.rectangle(
-      W / 2, 1034, W, 2, 0x6574c7, 0.42,
+      W / 2, 1034, W, 2, 0x79dcf0, 0.48,
     ).setDepth(13);
+
+    const shelfChrome = this.add.graphics().setDepth(13);
+    shelfChrome.lineStyle(1, 0x7186c4, 0.18);
+    shelfChrome.lineBetween(34, 1160, 686, 1160);
+    shelfChrome.lineStyle(1, 0x6cd8ed, 0.12);
+    shelfChrome.lineBetween(56, 1064, 664, 1064);
   }
 
-  createEvolution() {
-    this.evolutionTitle = this.add.text(360, 1050, 'EVOLUTION', {
-      fontSize: '16px', fontStyle: 'bold', color: '#9aa9dc', letterSpacing: 4,
+    createEvolution() {
+    const evolutionTrack = this.add.graphics().setDepth(14);
+    evolutionTrack.fillStyle(0x121d3d, 0.76);
+    evolutionTrack.fillRoundedRect(38, 1071, 644, 86, 18);
+    evolutionTrack.lineStyle(1, 0x6e80bd, 0.28);
+    evolutionTrack.strokeRoundedRect(38, 1071, 644, 86, 18);
+    evolutionTrack.lineStyle(2, 0x778bc7, 0.2);
+    evolutionTrack.lineBetween(91, 1100, 629, 1100);
+
+    this.evolutionTitle = this.add.text(360, 1050, 'PLANET EVOLUTION', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '13px',
+      fontStyle: 'bold',
+      color: '#a8b8e5',
+      letterSpacing: 3.5,
     }).setOrigin(0.5).setDepth(16);
+
     this.evolutionIcons = [];
     this.evolutionRings = [];
     const startX = 72;
     const gap = 57;
     PLANET_TIERS.forEach((level, i) => {
       const x = startX + i * gap;
-      const ring = this.add.circle(x, 1100, 21, 0xffffff, 0)
-        .setStrokeStyle(2, 0xffd34d, i === 0 ? 0.95 : 0)
+      const ring = this.add.circle(x, 1100, 22, 0xffffff, 0)
+        .setStrokeStyle(2, 0xffd978, i === 0 ? 0.95 : 0)
         .setVisible(i === 0)
         .setDepth(17);
       const icon = this.add.image(x, 1100, 'cosmo-' + i).setDepth(18);
       icon.setDisplaySize(34, 34);
-      icon.setAlpha(i === 0 ? 1 : 0.48);
+      icon.setAlpha(i === 0 ? 1 : 0.42);
       this.evolutionIcons.push(icon);
       this.evolutionRings.push(ring);
       if (i < PLANET_TIERS.length - 1) {
-        this.add.text(x + 28, 1100, '›', { fontSize: '28px', color: '#8794d6' }).setOrigin(0.5).setDepth(16);
+        this.add.text(x + 28, 1100, '›', {
+          fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+          fontSize: '22px',
+          color: '#7889bf',
+        }).setOrigin(0.5).setDepth(16);
       }
     });
-    this.evolutionName = this.add.text(360, 1130, 'STARDUST', {
-      fontSize: '12px', fontStyle: 'bold', color: '#b9c7ff', letterSpacing: 2,
+    this.evolutionName = this.add.text(360, 1133, 'STARDUST', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '11px',
+      fontStyle: 'bold',
+      color: '#c0d2ff',
+      letterSpacing: 2.5,
     }).setOrigin(0.5).setDepth(16);
   }
 
-  updateEvolutionProgress(tierIndex) {
+    updateEvolutionProgress(tierIndex) {
     if (!Number.isInteger(tierIndex) || tierIndex < 0 || tierIndex >= PLANET_TIERS.length) return;
     this.highestTierReached = Math.max(this.highestTierReached, tierIndex);
     if (this.highestTierReached > (this.saveData?.bestTier ?? 0)) {
