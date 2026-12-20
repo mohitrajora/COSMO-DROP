@@ -245,6 +245,12 @@ function ensurePerformanceProbe(scene) {
 // Test-only state hook used by the CI browser smoke tests.
 if (new URLSearchParams(window.location.search).get('e2e') === '1') {
   window.__COSMO_TEST__ = {
+    // Side-effect-free tick accessor for polling performance smoke tests.
+    // snapshot() finalizes the RAF profiler, so polling must not call it.
+    getUpdateTicks() {
+      const scene = game.scene.getScene('GameScene');
+      return scene?.updateTicks ?? 0;
+    },
     snapshot() {
       const scene = game.scene.getScene('GameScene');
       const performanceProbe = ensurePerformanceProbe(scene);
