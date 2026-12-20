@@ -183,8 +183,8 @@ test('80-planet performance smoke keeps the game update loop alive without runti
   expect(after.updateTicks).toBeGreaterThan(stressBefore + 10);
   expect(after.planetCount).toBe(80);
   expect(after.physicsSolverIterations).toEqual({ position: 6, velocity: 4 });
-  expect(baseline.performanceProfile.rendererRender.samples).toBeGreaterThan(0);
-  expect(after.performanceProfile.rendererRender.samples).toBeGreaterThan(0);
+  expect(baseline.performanceProfile.metrics.matterUpdate.samples).toBeGreaterThan(0);
+  expect(after.performanceProfile.metrics.matterUpdate.samples).toBeGreaterThan(0);
   expect(after.performanceProfile.raf.frames).toBeGreaterThan(10);
   expect(pageErrors).toEqual([]);
   expect(consoleProblems).toEqual([]);
