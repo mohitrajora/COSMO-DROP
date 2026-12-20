@@ -1,0 +1,46 @@
+name: COSMO DROP v2 checks
+
+on:
+  push:
+    branches:
+      - redesign/v2
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cosmo-drop-v2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Build game
+        run: npm run build
+      - name: Verify release bundle and upload limits
+        run: node scripts/qa-build.mjs
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
+      - name: Run browser gameplay tests
+        run: npm run test:e2e
+      - name: Upload preview build
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmo-drop-v2-preview
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
