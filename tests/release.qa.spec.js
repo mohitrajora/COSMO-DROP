@@ -157,7 +157,7 @@ test('80-planet performance smoke keeps the game update loop alive without runti
   });
 
   await expect.poll(
-    () => page.evaluate(() => window.__COSMO_TEST__.snapshot().updateTicks),
+    () => page.evaluate(() => window.__COSMO_TEST__.getUpdateTicks()),
     { timeout: 10000, intervals: [250, 500, 750] },
   ).toBeGreaterThan(before + 10);
 
