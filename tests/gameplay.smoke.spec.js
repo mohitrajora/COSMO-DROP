@@ -246,23 +246,37 @@ test('Escape is left to the portal while P pauses and resumes gameplay', async (
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(false);
 });
 
-test('Low Gravity Cosmic Event changes gravity temporarily and restores the baseline', async ({ page }) => {
+test('Cosmic Events start on schedule, pause cleanly and restore normal gravity', async ({ page }) => {
   const canvas = page.locator('canvas');
   await enterGame(page, canvas);
-  const started = await page.evaluate(() => {
-    const ok = window.__COSMO_TEST__.triggerCosmicEvent('lowGravity');
-    return { ok, event: window.__COSMO_TEST__.snapshot().cosmicEvent };
-  });
-  expect(started.ok).toBe(true);
-  expect(started.event.type).toBe('lowGravity');
-  expect(started.event.gravityY).toBeCloseTo(0.58, 2);
-  expect(started.event.remainingMs).toBe(7000);
+  const started = await page.evaluate(() => window.__COSMO_TEST__.advanceCosmicEventClock(15000));
+  expect(started.type).toBe('lowGravity');
+  expect(started.gravityY).toBeCloseTo(0.58, 2);
+  expect(started.remainingMs).toBe(7000);
+  await page.keyboard.press('P');
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(true);
+  const pausedRemaining = await page.evaluate(() => window.__COSMO_TEST__.snapshot().cosmicEvent.remainingMs);
+  await page.waitForTimeout(300);
+  const stillPausedRemaining = await page.evaluate(() => window.__COSMO_TEST__.snapshot().cosmicEvent.remainingMs);
+  expect(stillPausedRemaining).toBe(pausedRemaining);
+  await page.keyboard.press('P');
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(false);
   const ended = await page.evaluate(() => window.__COSMO_TEST__.advanceCosmicEventClock(7001));
   expect(ended.type).toBe(null);
   expect(ended.gravityY).toBe(1);
+  const surge = await page.evaluate(() => {
+    const ok = window.__COSMO_TEST__.triggerCosmicEvent('gravitySurge');
+    return { ok, event: window.__COSMO_TEST__.snapshot().cosmicEvent };
+  });
+  expect(surge.ok).toBe(true);
+  expect(surge.event.type).toBe('gravitySurge');
+  expect(surge.event.gravityY).toBeCloseTo(1.3, 2);
+  const surgeEnded = await page.evaluate(() => window.__COSMO_TEST__.advanceCosmicEventClock(7001));
+  expect(surgeEnded.type).toBe(null);
+  expect(surgeEnded.gravityY).toBe(1);
 });
 
-test('Solar Wind nudges moving planets without changing vertical gravity', async ({ page }) => {
+test('Solar Wind nudges moving planets and alternates direction', async ({ page }) => {
   const canvas = page.locator('canvas');
   await enterGame(page, canvas);
   const result = await page.evaluate(() => {
@@ -275,6 +289,14 @@ test('Solar Wind nudges moving planets without changing vertical gravity', async
   expect(result.event.direction).toBe(1);
   expect(result.event.gravityY).toBe(1);
   expect(result.velocityX).toBeGreaterThan(0);
+  const ended = await page.evaluate(() => window.__COSMO_TEST__.advanceCosmicEventClock(7001));
+  expect(ended.type).toBe(null);
+  const nextWind = await page.evaluate(() => {
+    const ok = window.__COSMO_TEST__.triggerCosmicEvent('solarWind');
+    return { ok, event: window.__COSMO_TEST__.snapshot().cosmicEvent };
+  });
+  expect(nextWind.ok).toBe(true);
+  expect(nextWind.event.direction).toBe(-1);
 });
 test('shake launches resting planets and does not consume charge when empty', async ({ page }) => {
   const pageErrors = [];
