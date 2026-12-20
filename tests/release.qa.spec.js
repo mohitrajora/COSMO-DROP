@@ -130,6 +130,11 @@ test('compact mobile touch works and page zoom/context gestures are suppressed',
 });
 
 test('80-planet performance smoke keeps the game update loop alive without runtime errors', async ({ page }) => {
+  // Hosted browser runners can deliver animation frames more slowly than a
+  // developer machine. Verify that the loop advances, but do not assume a
+  // fixed number of frames will arrive inside one short wall-clock interval.
+  test.setTimeout(30000);
+
   const pageErrors = [];
   const consoleProblems = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -150,12 +155,18 @@ test('80-planet performance smoke keeps the game update loop alive without runti
     window.__COSMO_TEST__.resetPerformanceProfile();
     return snapshot.updateTicks;
   });
-  await page.waitForTimeout(900);
+
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__.snapshot().updateTicks),
+    { timeout: 10000, intervals: [250, 500, 750] },
+  ).toBeGreaterThan(before + 10);
+
   const after = await page.evaluate(() => window.__COSMO_TEST__.snapshot());
   console.log('COSMO_80_PLANET_PROFILE ' + JSON.stringify(after.performanceProfile));
   expect(after.updateTicks).toBeGreaterThan(before + 10);
   expect(after.planetCount).toBe(80);
   expect(after.physicsSolverIterations).toEqual({ position: 6, velocity: 4 });
+  expect(after.performanceProfile.raf.frames).toBeGreaterThan(10);
   expect(pageErrors).toEqual([]);
   expect(consoleProblems).toEqual([]);
 });
