@@ -803,23 +803,25 @@ export default class GameScene extends Phaser.Scene {
       const isPauseKey = code === 'KeyP';
       const isMuteKey = code === 'KeyM';
       const isRestartKey = code === 'KeyR';
-      const isMenuKey = code === 'KeyM';
+      const isMenuKey = code === 'KeyQ';
       if (
         isDropKey || isShakeKey || isVacuumKey
-        || (this.gameOver && (isRestartKey || isMenuKey))
-        || (this.paused && (isPauseKey || isRestartKey || isMenuKey))
+        || (this.gameOver && (isRestartKey || isMenuKey || isMuteKey))
+        || (this.paused && (isPauseKey || isRestartKey || isMenuKey || isMuteKey))
       ) event.preventDefault();
       if (this.gameOver) {
         if (event.repeat) return;
         if (isRestartKey || code === 'Enter' || code === 'Space') this.restartGame();
         else if (isMenuKey) this.returnToMenu();
+        else if (isMuteKey) this.toggleSound();
         return;
       }
       if (event.repeat && (isDropKey || isShakeKey || isVacuumKey || isPauseKey || isMuteKey || isRestartKey)) return;
       if (this.paused) {
         if (isPauseKey) this.togglePause();
         else if (isRestartKey) this.restartGame();
-        else if (code === 'KeyM') this.returnToMenu();
+        else if (isMenuKey) this.returnToMenu();
+        else if (isMuteKey) this.toggleSound();
         return;
       }
       if (isPauseKey) { this.togglePause(); return; }
@@ -1348,7 +1350,7 @@ export default class GameScene extends Phaser.Scene {
     addPauseButton(48, 'RESTART', 0x344b8a, () => this.restartGame());
     addPauseButton(144, 'MENU', 0x283866, () => this.returnToMenu());
 
-    const hint = this.add.text(0, 220, 'P  ·  RESUME     R  ·  RESTART     M  ·  MENU', {
+    const hint = this.add.text(0, 220, 'P  ·  RESUME     R  ·  RESTART     Q  ·  MENU     M  ·  MUTE', {
       fontSize: '13px', fontStyle: 'bold', color: '#9ca9d6', letterSpacing: 0.7,
     }).setOrigin(0.5);
     group.add([shade, panel, title, subtitle, hint]);
@@ -1646,7 +1648,7 @@ export default class GameScene extends Phaser.Scene {
     const menuText = this.add.text(130, 218, 'MAIN MENU', {
       fontSize: '22px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 1,
     }).setOrigin(0.5).setDepth(1);
-    const hint = this.add.text(0, 282, 'ENTER / SPACE / R  ·  PLAY AGAIN     M  ·  MENU', {
+    const hint = this.add.text(0, 282, 'ENTER / SPACE / R  ·  PLAY AGAIN     Q  ·  MENU     M  ·  MUTE', {
       fontSize: '14px', fontStyle: 'bold', color: '#9ca9d6', letterSpacing: 1,
     }).setOrigin(0.5);
 
