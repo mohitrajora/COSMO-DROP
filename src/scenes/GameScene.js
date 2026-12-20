@@ -15,6 +15,13 @@ const DROP_INTERVAL_MS = 420;
 const MAX_QUEUED_DROPS = 2;
 const MAX_PLANETS = 80;
 
+const COSMIC_EVENT_SEQUENCE = ['lowGravity', 'solarWind', 'gravitySurge'];
+const COSMIC_EVENT_DEFINITIONS = {
+  lowGravity: { label: 'LOW GRAVITY', color: '#85eaff' },
+  solarWind: { label: 'SOLAR WIND', color: '#c2a5ff' },
+  gravitySurge: { label: 'GRAVITY SURGE', color: '#ffb477' },
+};
+
 
 export default class GameScene extends Phaser.Scene {
   constructor() {
@@ -44,6 +51,11 @@ export default class GameScene extends Phaser.Scene {
     this.pendingDrops = [];
     this.updateTicks = 0;
     this.gameplayClock = 0;
+    this.cosmicEvent = null;
+    this.cosmicEventSequenceIndex = 0;
+    this.nextCosmicEventAt = GAME.cosmicEvents.firstDelayMs;
+    this.nextSolarWindDirection = 1;
+    this.cosmicEventDisplayCache = '';
     this.gameOver = false;
     this.newBestThisRun = false;
     this.newBestBadge = null;
@@ -113,6 +125,13 @@ export default class GameScene extends Phaser.Scene {
     this.newBestThisRun = false;
     this.newBestBadge = null;
     this.gameplayClock = 0;
+    this.cosmicEvent = null;
+    this.cosmicEventSequenceIndex = 0;
+    this.nextCosmicEventAt = GAME.cosmicEvents.firstDelayMs;
+    this.nextSolarWindDirection = 1;
+    this.cosmicEventDisplayCache = '';
+    this.matter.world.engine.world.gravity.x = 0;
+    this.matter.world.engine.world.gravity.y = GAME.physics.gravityY;
     this.overflowingPlanetCount = 0;
     this.dangerWarningActive = false;
     this.longestOverflowMs = 0;
@@ -159,6 +178,7 @@ export default class GameScene extends Phaser.Scene {
     this.createTextures();
     this.juice = new JuiceSystem(this);
     this.createHeader();
+    this.createCosmicEventDisplay();
     this.createChamber();
     this.createBottomHudShelf();
     this.createEvolution();
@@ -685,11 +705,16 @@ export default class GameScene extends Phaser.Scene {
       const isDropKey = code === 'Space' || code === 'ArrowDown' || code === 'Enter';
       const isShakeKey = code === 'Digit1' || code === 'Numpad1';
       const isVacuumKey = code === 'Digit2' || code === 'Numpad2';
-      const isPauseKey = code === 'Escape' || code === 'KeyP';
+      // Escape belongs to the browser/portal (CrazyGames uses it to exit fullscreen).
+      const isPauseKey = code === 'KeyP';
       const isMuteKey = code === 'KeyM';
       const isRestartKey = code === 'KeyR';
-      const isMenuKey = code === 'KeyM' || code === 'Escape';
-      if (isDropKey || isShakeKey || isVacuumKey || this.gameOver || this.paused) event.preventDefault();
+      const isMenuKey = code === 'KeyM';
+      if (
+        isDropKey || isShakeKey || isVacuumKey
+        || (this.gameOver && code !== 'Escape')
+        || (this.paused && code !== 'Escape')
+      ) event.preventDefault();
       if (this.gameOver) {
         if (event.repeat) return;
         if (isRestartKey || code === 'Enter' || code === 'Space') this.restartGame();
@@ -1229,7 +1254,7 @@ export default class GameScene extends Phaser.Scene {
     addPauseButton(48, 'RESTART', 0x344b8a, () => this.restartGame());
     addPauseButton(144, 'MENU', 0x283866, () => this.returnToMenu());
 
-    const hint = this.add.text(0, 220, 'P / ESC  ·  RESUME     R  ·  RESTART     M  ·  MENU', {
+    const hint = this.add.text(0, 220, 'P  ·  RESUME     R  ·  RESTART     M  ·  MENU', {
       fontSize: '13px', fontStyle: 'bold', color: '#9ca9d6', letterSpacing: 0.7,
     }).setOrigin(0.5);
     group.add([shade, panel, title, subtitle, hint]);
@@ -1237,6 +1262,150 @@ export default class GameScene extends Phaser.Scene {
     this.pauseOverlay = group;
     group.sendToBack(panel);
     group.sendToBack(shade);
+  }
+
+  createCosmicEventDisplay() {
+    // Compact status chip sits beside (not over) the current drop preview.
+    this.cosmicEventPanel = this.add.container(210, 278).setDepth(8);
+    this.cosmicEventPanelBackground = this.add.rectangle(0, 0, 210, 36, 0x101a39, 0.94)
+      .setStrokeStyle(1, 0x7186c4, 0.42);
+    this.cosmicEventTitleText = this.add.text(-96, -5, 'COSMIC EVENT', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '10px',
+      fontStyle: 'bold',
+      color: '#aebde6',
+      letterSpacing: 1.3,
+    }).setOrigin(0, 0.5);
+    this.cosmicEventTimerText = this.add.text(96, -5, 'IN 15s', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '11px',
+      fontStyle: 'bold',
+      color: '#ffffff',
+    }).setOrigin(1, 0.5);
+    this.cosmicEventTrack = this.add.rectangle(-96, 13, 192, 3, 0x344365, 1)
+      .setOrigin(0, 0.5);
+    this.cosmicEventProgress = this.add.rectangle(-96, 13, 192, 3, 0x85eaff, 1)
+      .setOrigin(0, 0.5);
+    this.cosmicEventPanel.add([
+      this.cosmicEventPanelBackground,
+      this.cosmicEventTitleText,
+      this.cosmicEventTimerText,
+      this.cosmicEventTrack,
+      this.cosmicEventProgress,
+    ]);
+    this.updateCosmicEventDisplay();
+  }
+
+  startCosmicEvent(type) {
+    const definition = COSMIC_EVENT_DEFINITIONS[type];
+    if (!definition || this.cosmicEvent || this.gameOver) return false;
+
+    const now = this.gameplayClock;
+    const durationMs = GAME.cosmicEvents.durationMs;
+    const direction = type === 'solarWind' ? this.nextSolarWindDirection : 0;
+    this.cosmicEvent = {
+      type,
+      label: definition.label,
+      color: definition.color,
+      startedAt: now,
+      endsAt: now + durationMs,
+      durationMs,
+      direction,
+    };
+    if (type === 'lowGravity') {
+      this.matter.world.engine.world.gravity.y = GAME.physics.gravityY * GAME.cosmicEvents.lowGravityMultiplier;
+    } else if (type === 'gravitySurge') {
+      this.matter.world.engine.world.gravity.y = GAME.physics.gravityY * GAME.cosmicEvents.gravitySurgeMultiplier;
+    }
+    if (type === 'solarWind') this.nextSolarWindDirection *= -1;
+
+    this.nextCosmicEventAt = this.cosmicEvent.endsAt + GAME.cosmicEvents.cooldownMs;
+    this.cosmicEventDisplayCache = '';
+    this.updateCosmicEventDisplay();
+    return true;
+  }
+
+  endCosmicEvent() {
+    if (this.matter?.world?.engine?.world?.gravity) {
+      this.matter.world.engine.world.gravity.x = 0;
+      this.matter.world.engine.world.gravity.y = GAME.physics.gravityY;
+    }
+    this.cosmicEvent = null;
+    this.cosmicEventDisplayCache = '';
+    this.updateCosmicEventDisplay();
+  }
+
+  updateCosmicEvents() {
+    if (this.cosmicEvent && this.gameplayClock >= this.cosmicEvent.endsAt) {
+      this.endCosmicEvent();
+    }
+    if (!this.cosmicEvent && this.gameplayClock >= this.nextCosmicEventAt && !this.gameOver) {
+      const type = COSMIC_EVENT_SEQUENCE[
+        this.cosmicEventSequenceIndex % COSMIC_EVENT_SEQUENCE.length
+      ];
+      this.cosmicEventSequenceIndex += 1;
+      this.startCosmicEvent(type);
+    }
+    this.updateCosmicEventDisplay();
+  }
+
+  applyCosmicWind() {
+    const event = this.cosmicEvent;
+    if (event?.type !== 'solarWind' || !event.direction) return;
+    for (const planet of this.planets.values()) {
+      const body = planet?.body;
+      if (!planet?.active || !body || body.isStatic || body.isSleeping) continue;
+      const velocity = body.velocity ?? { x: 0, y: 0 };
+      const nextX = Phaser.Math.Clamp(
+        (velocity.x ?? 0) + (event.direction * GAME.cosmicEvents.solarWindAccelerationPerFrame),
+        -GAME.cosmicEvents.solarWindMaxVelocity,
+        GAME.cosmicEvents.solarWindMaxVelocity,
+      );
+      if (Math.abs(nextX - (velocity.x ?? 0)) > 0.0001) {
+        planet.setVelocity(nextX, velocity.y ?? 0);
+      }
+    }
+  }
+
+  getCosmicEventSnapshot() {
+    const event = this.cosmicEvent;
+    return {
+      type: event?.type ?? null,
+      label: event?.label ?? null,
+      direction: event?.direction ?? 0,
+      remainingMs: event ? Math.max(0, event.endsAt - this.gameplayClock) : 0,
+      nextEventInMs: event ? 0 : Math.max(0, this.nextCosmicEventAt - this.gameplayClock),
+      gravityY: this.matter?.world?.engine?.world?.gravity?.y ?? GAME.physics.gravityY,
+    };
+  }
+
+  updateCosmicEventDisplay() {
+    if (!this.cosmicEventPanel || !this.cosmicEventTitleText) return;
+    const event = this.cosmicEvent;
+    const remainingMs = event
+      ? Math.max(0, event.endsAt - this.gameplayClock)
+      : Math.max(0, this.nextCosmicEventAt - this.gameplayClock);
+    const seconds = Math.ceil(remainingMs / 1000);
+    const title = event ? event.label : 'NEXT COSMIC EVENT';
+    const timer = event ? seconds + 's' : 'IN ' + seconds + 's';
+    const cacheKey = title + '|' + timer;
+    if (cacheKey !== this.cosmicEventDisplayCache) {
+      this.cosmicEventTitleText.setText(title);
+      this.cosmicEventTimerText.setText(timer);
+      this.cosmicEventDisplayCache = cacheKey;
+    }
+    const cycleMs = event
+      ? event.durationMs
+      : (this.cosmicEventSequenceIndex === 0 ? GAME.cosmicEvents.firstDelayMs : GAME.cosmicEvents.cooldownMs);
+    const progress = event
+      ? Phaser.Math.Clamp(remainingMs / cycleMs, 0, 1)
+      : Phaser.Math.Clamp(1 - (remainingMs / cycleMs), 0, 1);
+    this.cosmicEventProgress.setScale(progress, 1);
+    const tint = event ? Phaser.Display.Color.HexStringToColor(event.color).color : 0x85eaff;
+    this.cosmicEventProgress.setFillStyle(tint, event ? 1 : 0.52);
+    this.cosmicEventPanelBackground.setFillStyle(event ? 0x182044 : 0x101a39, event ? 0.98 : 0.94);
+    this.cosmicEventPanelBackground.setStrokeStyle(1, tint, event ? 0.72 : 0.42);
+    this.cosmicEventTitleText.setColor(event ? event.color : '#aebde6');
   }
 
   updatePhysicsSolverQuality() {
@@ -1286,6 +1455,8 @@ export default class GameScene extends Phaser.Scene {
     if (!this.testDangerClockOverride) {
       this.gameplayClock += Math.max(0, Math.min(100, frameDelta));
     }
+    this.updateCosmicEvents();
+    if (this.cosmicEvent?.type === 'solarWind') this.applyCosmicWind();
     this.updateStarField(frameDelta);
     this.juice?.update(frameDelta);
     this.updateFloorContacts();
@@ -1442,6 +1613,7 @@ export default class GameScene extends Phaser.Scene {
     if (this.gameOver) return;
 
     this.gameOver = true;
+    this.endCosmicEvent();
     this.crazyGamesSDK?.gameplayStop();
     this.dropping = false;
     this.pendingDrops.length = 0;
