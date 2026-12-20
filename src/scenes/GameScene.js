@@ -179,12 +179,25 @@ export default class GameScene extends Phaser.Scene {
 
   drawBackground() {
     const g = this.add.graphics().setDepth(-30);
-    g.fillGradientStyle(0x0b102d, 0x0b102d, 0x25124d, 0x25124d, 1);
+    g.fillGradientStyle(0x070b1c, 0x111936, 0x1b1740, 0x080d24, 1);
     g.fillRect(0, 0, W, H);
 
     const haze = this.add.graphics().setDepth(-22);
-    haze.fillStyle(0x49328b, 0.12);
-    haze.fillEllipse(360, 940, 900, 620);
+    haze.fillStyle(0x49328b, 0.1);
+    haze.fillEllipse(360, 930, 900, 650);
+    haze.fillStyle(0x246c9b, 0.075);
+    haze.fillEllipse(85, 430, 520, 440);
+    haze.fillStyle(0x8f3d9b, 0.055);
+    haze.fillEllipse(640, 650, 470, 560);
+    haze.fillStyle(0x4e77c8, 0.05);
+    haze.fillEllipse(360, 180, 600, 280);
+
+    const orbitalDepth = this.add.graphics().setDepth(-20);
+    orbitalDepth.lineStyle(1, 0x8da0e8, 0.075);
+    orbitalDepth.strokeEllipse(360, 650, 820, 430);
+    orbitalDepth.strokeEllipse(360, 650, 920, 520);
+    orbitalDepth.lineStyle(1, 0x53d6e9, 0.055);
+    orbitalDepth.strokeEllipse(360, 650, 700, 600);
 
     this.starField = [];
     this.starWarpTimer = 0;
@@ -204,7 +217,7 @@ export default class GameScene extends Phaser.Scene {
         const x = Phaser.Math.Between(8, W - 8);
         const y = Phaser.Math.Between(10, H - 10);
         const alpha = Phaser.Math.FloatBetween(layer.alpha * 0.55, layer.alpha);
-        const dot = this.add.circle(x, y, layer.radius, 0xffffff, alpha)
+        const dot = this.add.circle(x, y, layer.radius, 0xe7f3ff, alpha)
           .setDepth(-16 + layerIndex)
           .setBlendMode(Phaser.BlendModes.ADD);
         this.starField.push({
