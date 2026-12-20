@@ -45,12 +45,16 @@ test('release layout fits the common CrazyGames iframe sizes and phone orientati
   await expect(canvas).toBeVisible();
 
   const viewports = [
-    { width: 907, height: 510 },
+    { width: 1920, height: 1080 },
+    { width: 1366, height: 768 },
     { width: 1216, height: 684 },
-    { width: 800, height: 450 },
     { width: 1080, height: 607 },
-    { width: 320, height: 568 },
+    { width: 907, height: 510 },
+    { width: 800, height: 450 },
+    { width: 768, height: 1024 },
+    { width: 393, height: 873 },
     { width: 390, height: 844 },
+    { width: 320, height: 568 },
     { width: 844, height: 390 },
   ];
 
@@ -129,6 +133,44 @@ test('compact mobile touch works and page zoom/context gestures are suppressed',
   await context.close();
 });
 
+test('high-DPI mobile portrait and landscape stay responsive and touch-playable', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 393, height: 873 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true,
+  });
+  await context.route('https://sdk.crazygames.com/crazygames-sdk-v3.js', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }),
+  );
+  const page = await context.newPage();
+  const pageErrors = [];
+  const consoleProblems = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error' || message.type() === 'warning') {
+      consoleProblems.push(message.type() + ': ' + message.text());
+    }
+  });
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas, true);
+  const drop = await gamePoint(canvas, 360, 390);
+  await page.touchscreen.tap(drop.x, drop.y);
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().planetCount)).toBe(1);
+  await page.setViewportSize({ width: 873, height: 393 });
+  await page.waitForTimeout(120);
+  const bounds = await canvas.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+  });
+  expect(bounds.left).toBeGreaterThanOrEqual(-1);
+  expect(bounds.top).toBeGreaterThanOrEqual(-1);
+  expect(bounds.right).toBeLessThanOrEqual(874);
+  expect(bounds.bottom).toBeLessThanOrEqual(394);
+  expect(pageErrors).toEqual([]);
+  expect(consoleProblems).toEqual([]);
+  await context.close();
+});
 test('80-planet performance smoke keeps the game update loop alive without runtime errors', async ({ page }) => {
   // Compare an empty playfield with the maximum supported body count inside
   // the same browser process. This separates game workload from CI host
@@ -185,6 +227,7 @@ test('80-planet performance smoke keeps the game update loop alive without runti
   expect(after.physicsSolverIterations).toEqual({ position: 6, velocity: 4 });
   expect(baseline.performanceProfile.metrics.matterUpdate.samples).toBeGreaterThan(0);
   expect(after.performanceProfile.metrics.matterUpdate.samples).toBeGreaterThan(0);
+  expect(after.performanceProfile.metrics.matterUpdate.averageMs).toBeLessThan(5);
   expect(after.performanceProfile.raf.frames).toBeGreaterThan(10);
   expect(pageErrors).toEqual([]);
   expect(consoleProblems).toEqual([]);
