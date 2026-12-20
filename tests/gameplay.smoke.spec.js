@@ -175,7 +175,7 @@ test('clean run, current/next queue, mouse drag, gravity and keyboard work', asy
   expect(pageErrors).toEqual([]);
 });
 
-test('Escape is reserved for browser fullscreen while P and M control the game', async ({ page }) => {
+test('Escape is reserved for browser fullscreen while P, Q and M shortcuts remain available', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   const canvas = page.locator('canvas');
@@ -202,9 +202,8 @@ test('Escape is reserved for browser fullscreen while P and M control the game',
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().muted)).toBe(true);
   await page.keyboard.press('m');
   await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().muted)).toBe(false);
-  await page.keyboard.press('p');
-  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(false);
 
+  // Q is a deliberate exit-to-menu action from the pause overlay.
   await page.keyboard.press('q');
   await expect.poll(
     () => page.evaluate(() => window.__COSMO_TEST__.snapshot().activeSceneKeys.includes('MenuScene')),
