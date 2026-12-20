@@ -313,6 +313,7 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         evolutionNameDepth: scene?.evolutionName?.depth ?? null,
         instructionDepth: scene?.instructionText?.depth ?? null,
         gameplayClock: scene?.gameplayClock ?? 0,
+        cosmicEvent: scene?.getCosmicEventSnapshot?.() ?? null,
         gameOver: scene?.gameOver ?? false,
         gameOverOverlayVisible: Boolean(scene?.gameOverOverlay?.active),
         newBestThisRun: scene?.newBestThisRun ?? false,
@@ -376,6 +377,15 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
       probe.reset();
       probe.startedAt = performance.now();
       return true;
+    },
+    advanceCosmicEventClock(milliseconds) {
+      const scene = game.scene.getScene('GameScene');
+      if (!scene?.isReady || scene.paused || scene.gameOver) {
+        return scene?.getCosmicEventSnapshot?.() ?? null;
+      }
+      scene.gameplayClock += Math.max(0, Number(milliseconds) || 0);
+      scene.updateCosmicEvents();
+      return scene.getCosmicEventSnapshot();
     },
     simulateScoreSequence(tierIndex, timestamps, resetAt) {
       const scorer = new ScoreSystem();

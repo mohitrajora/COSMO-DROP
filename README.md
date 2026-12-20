@@ -83,6 +83,20 @@ COSMO DROP is a portrait 720×1280 drop-and-merge space puzzle built with Phaser
 - GitHub Actions now creates a `cosmo-drop-crazygames.zip` artifact from the contents of `dist/`; `index.html` is at the ZIP root.
 - Automated tests use a mocked SDK. Actual CrazyGames ad inventory, Progress Save behavior and device performance still require validation in the CrazyGames Preview tool on real target devices.
 
+### Milestone 11 — Cosmic Events and CrazyGames v3 readiness
+- Added timed Cosmic Events to make each run less predictable while keeping the core drop-and-merge loop intact.
+- Every event has a 3-second visual warning before the physics changes. The first event is scheduled after 24 seconds of active gameplay.
+- **Gravity Surge** applies a short, announced horizontal pull. Its direction alternates between later Gravity Surge events.
+- **Low-Gravity Drift** temporarily reduces vertical gravity, changing fall speed and stack timing.
+- Each event lasts 6.5 seconds, then restores normal gravity. Events pause with gameplay and reset safely on Game Over or scene shutdown.
+- Escape is not captured by the game so CrazyGames can use it to exit fullscreen. P pauses/resumes, R restarts from pause/Game Over, Q returns to the menu from pause/Game Over, and M toggles mute.
+
+### V3 platform QA
+- Responsive browser tests now cover all ten iframe sizes listed in the current CrazyGames gameplay requirements, plus compact portrait and rotated-phone sizes, at device pixel ratio 1.
+- CI tests Cosmic Event warning, effect, expiry and gravity restoration, as well as Escape/P/Q/M keyboard behavior.
+- A dedicated v3 workflow builds the production game, audits the upload bundle, runs the complete Chromium Playwright suite, and packages both a preview build and a CrazyGames upload ZIP.
+- Automated tests still cannot validate live ad inventory, real Data Module account sync, device thermals, or performance on an actual 4 GB Chromebook / Android handset. Those remain explicit Preview and device checks.
+
 ## Review follow-up improvements
 
 - CrazyGames SDK initialization is non-blocking; the menu is created before slow SDK initialization completes.
@@ -123,7 +137,7 @@ The Playwright suite covers physics, mouse/touch/keyboard controls, rapid clicks
 1. Download the **COSMO-DROP-CrazyGames-Upload.zip** release package. Do not re-zip the outer GitHub Actions artifact wrapper; upload the game ZIP whose root contains `index.html` and the `assets/` folder.
 2. In the CrazyGames developer portal, create or open the HTML5 game submission and upload the ZIP as the game build.
 3. Set the game orientation to **Portrait** and enable **Progress Save / Data Module** in the submission settings.
-4. Open the CrazyGames Preview tool and verify that the game loads without console errors, gameplay starts/stops correctly, and saved best score and audio preferences persist after reload.
+4. Open the CrazyGames Preview tool and follow [`docs/CRAZYGAMES_PREVIEW_QA.md`](docs/CRAZYGAMES_PREVIEW_QA.md). Verify the game loads without console errors, gameplay starts/stops correctly, fullscreen Escape remains platform-controlled, and saved best score and audio preferences persist after reload.
 5. Test the **Play Again** midgame ad only after Game Over, and test **WATCH AD TO REVIVE**. Confirm that a failed or unavailable rewarded ad does not grant a revive.
 6. Test on at least one real Android phone and one desktop browser. Check portrait layout, touch dropping, pause/mute controls, audio behavior, and orientation changes before publishing.
 

@@ -25,6 +25,16 @@ export const GAME = {
       weightAdjustments: [-10, -4, 2, 6, 6],
     },
   },
+  cosmicEvents: {
+    // The first event gives players time to learn the core drop-and-merge loop.
+    firstDelayMs: 24000,
+    warningMs: 3000,
+    durationMs: 6500,
+    intervalMs: 38000,
+    // Temporary, deterministic modifiers keep every event readable and fair.
+    lateralGravity: 0.24,
+    lowGravityY: 0.55,
+  },
   progression: {
     // Milestone goals displayed on the menu after reaching each planet tier.
     milestoneTierIndices: [6, 8, 10],

@@ -4,6 +4,7 @@ import { createPlanetTextures } from '../systems/TextureFactory.js';
 import MergeSystem from '../systems/MergeSystem.js';
 import JuiceSystem from '../systems/JuiceSystem.js';
 import ScoreSystem from '../systems/ScoreSystem.js';
+import CosmicEventSystem from '../systems/CosmicEventSystem.js';
 import { loadSave, saveBestScore, saveBestTier, saveAudioSettings } from '../systems/Storage.js';
 import { getSpawnTierWeights } from '../systems/ProgressionSystem.js';
 
@@ -78,6 +79,11 @@ export default class GameScene extends Phaser.Scene {
     this.hitStopDurationMs = 0;
     this.hitStopActive = false;
     this.hitStopTimer = null;
+    this.cosmicEventSystem = null;
+    this.cosmicEventState = null;
+    this.cosmicEventIndicator = null;
+    this.cosmicEventLabel = null;
+    this.cosmicEventProgress = null;
   }
 
   create() {
@@ -113,6 +119,8 @@ export default class GameScene extends Phaser.Scene {
     this.newBestThisRun = false;
     this.newBestBadge = null;
     this.gameplayClock = 0;
+    this.cosmicEventSystem = new CosmicEventSystem(GAME.cosmicEvents);
+    this.cosmicEventState = this.cosmicEventSystem.snapshot();
     this.overflowingPlanetCount = 0;
     this.dangerWarningActive = false;
     this.longestOverflowMs = 0;
@@ -164,11 +172,13 @@ export default class GameScene extends Phaser.Scene {
     this.createEvolution();
     this.createPowerButtons();
     this.createPreview();
+    this.createCosmicEventIndicator();
     this.bindControls();
     this.mergeSystem = new MergeSystem(this);
     // Floor feedback must remain independent of the gameplay update's
     // paused/game-over early returns. Phaser emits POST_UPDATE every frame.
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.resetCosmicEventPhysics();
       this.mergeSystem?.clear();
       this.juice?.clear();
     });
@@ -397,6 +407,11 @@ export default class GameScene extends Phaser.Scene {
     innerGlow.fillStyle(0x8a63d2, 0.045);
     innerGlow.fillEllipse(360, 760, 470, 460);
 
+    const engineGravity = this.matter.world.engine?.gravity;
+    if (engineGravity) {
+      engineGravity.x = 0;
+      engineGravity.y = GAME.physics.gravityY;
+    }
     this.matter.world.setBounds(
       BOX.left, BOX.top, BOX.right - BOX.left, BOX.bottom - BOX.top,
       22, true, true, false, false,
@@ -443,6 +458,106 @@ export default class GameScene extends Phaser.Scene {
       shadow: { color: '#ff345f', blur: 12, fill: true },
     }).setOrigin(0.5).setDepth(11).setVisible(false);
     this.aimGuide = this.add.graphics().setDepth(6);
+  }
+
+  createCosmicEventIndicator() {
+    const panel = this.add.rectangle(0, 0, 440, 46, 0x101a3a, 0.96)
+      .setStrokeStyle(1, 0x62d9ee, 0.58);
+    const track = this.add.rectangle(0, 14, 392, 4, 0x3c4b73, 0.9);
+    const fill = this.add.rectangle(-196, 14, 1, 4, 0x8feaff, 1)
+      .setOrigin(0, 0.5);
+    const label = this.add.text(0, -7, 'COSMIC EVENT', {
+      fontFamily: 'Trebuchet MS, Segoe UI, sans-serif',
+      fontSize: '14px',
+      fontStyle: 'bold',
+      color: '#d8f5ff',
+      letterSpacing: 1.8,
+      shadow: { color: '#46cce8', blur: 8, fill: true },
+    }).setOrigin(0.5);
+
+    this.cosmicEventIndicator = this.add.container(360, 390, [panel, track, fill, label])
+      .setDepth(26)
+      .setVisible(false);
+    this.cosmicEventLabel = label;
+    this.cosmicEventProgress = fill;
+  }
+
+  updateCosmicEvents() {
+    if (!this.cosmicEventSystem) return;
+    const state = this.cosmicEventSystem.update(this.gameplayClock);
+    const gravity = this.matter?.world?.engine?.gravity;
+    let gravityX = 0;
+    let gravityY = GAME.physics.gravityY;
+
+    if (state.phase === 'active') {
+      if (state.type === 'gravity-surge') {
+        gravityX = state.direction * GAME.cosmicEvents.lateralGravity;
+      } else if (state.type === 'low-gravity') {
+        gravityY = GAME.cosmicEvents.lowGravityY;
+      }
+    }
+
+    if (gravity) {
+      gravity.x = gravityX;
+      gravity.y = gravityY;
+    }
+    this.cosmicEventState = state;
+
+    const visible = state.phase !== 'idle';
+    this.cosmicEventIndicator?.setVisible(visible);
+    if (!visible) return;
+
+    const seconds = Math.max(1, Math.ceil(state.remainingMs / 1000));
+    let progress = 0;
+    let label = '';
+
+    if (state.phase === 'warning') {
+      const eventName = state.type === 'gravity-surge' ? 'GRAVITY SURGE' : 'LOW-GRAVITY DRIFT';
+      const direction = state.type === 'gravity-surge'
+        ? (state.direction > 0 ? 'RIGHT' : 'LEFT')
+        : '';
+      label = direction
+        ? `INCOMING  ·  ${eventName} ${direction}  ·  ${seconds}`
+        : `INCOMING  ·  ${eventName}  ·  ${seconds}`;
+      progress = 1 - (state.remainingMs / GAME.cosmicEvents.warningMs);
+      this.cosmicEventProgress?.setFillStyle(0x8feaff, 1);
+    } else {
+      label = state.type === 'gravity-surge'
+        ? `GRAVITY SURGE  ·  DRIFT ${state.direction > 0 ? 'RIGHT' : 'LEFT'}`
+        : 'LOW-GRAVITY DRIFT  ·  SLOW FALL';
+      progress = state.remainingMs / GAME.cosmicEvents.durationMs;
+      this.cosmicEventProgress?.setFillStyle(
+        state.type === 'gravity-surge' ? 0xffcf78 : 0x9f9bff,
+        1,
+      );
+    }
+
+    this.cosmicEventLabel?.setText(label);
+    const width = 392 * Math.max(0, Math.min(1, progress));
+    this.cosmicEventProgress?.setSize(Math.max(1, width), 4);
+    this.cosmicEventProgress?.setVisible(width > 0);
+  }
+
+  getCosmicEventSnapshot() {
+    const gravity = this.matter?.world?.engine?.gravity;
+    return {
+      ...(this.cosmicEventState ?? this.cosmicEventSystem?.snapshot?.() ?? { phase: 'idle' }),
+      gravityX: gravity?.x ?? 0,
+      gravityY: gravity?.y ?? GAME.physics.gravityY,
+      indicatorVisible: Boolean(this.cosmicEventIndicator?.visible),
+      indicatorText: this.cosmicEventLabel?.text ?? '',
+    };
+  }
+
+  resetCosmicEventPhysics() {
+    this.cosmicEventSystem?.reset();
+    const gravity = this.matter?.world?.engine?.gravity;
+    if (gravity) {
+      gravity.x = 0;
+      gravity.y = GAME.physics.gravityY;
+    }
+    this.cosmicEventState = this.cosmicEventSystem?.snapshot?.() ?? { phase: 'idle' };
+    this.cosmicEventIndicator?.setVisible(false);
   }
 
     createBottomHudShelf() {
@@ -685,22 +800,28 @@ export default class GameScene extends Phaser.Scene {
       const isDropKey = code === 'Space' || code === 'ArrowDown' || code === 'Enter';
       const isShakeKey = code === 'Digit1' || code === 'Numpad1';
       const isVacuumKey = code === 'Digit2' || code === 'Numpad2';
-      const isPauseKey = code === 'Escape' || code === 'KeyP';
+      const isPauseKey = code === 'KeyP';
       const isMuteKey = code === 'KeyM';
       const isRestartKey = code === 'KeyR';
-      const isMenuKey = code === 'KeyM' || code === 'Escape';
-      if (isDropKey || isShakeKey || isVacuumKey || this.gameOver || this.paused) event.preventDefault();
+      const isMenuKey = code === 'KeyQ';
+      if (
+        isDropKey || isShakeKey || isVacuumKey
+        || (this.gameOver && (isRestartKey || isMenuKey || isMuteKey))
+        || (this.paused && (isPauseKey || isRestartKey || isMenuKey || isMuteKey))
+      ) event.preventDefault();
       if (this.gameOver) {
         if (event.repeat) return;
         if (isRestartKey || code === 'Enter' || code === 'Space') this.restartGame();
         else if (isMenuKey) this.returnToMenu();
+        else if (isMuteKey) this.toggleSound();
         return;
       }
       if (event.repeat && (isDropKey || isShakeKey || isVacuumKey || isPauseKey || isMuteKey || isRestartKey)) return;
       if (this.paused) {
         if (isPauseKey) this.togglePause();
         else if (isRestartKey) this.restartGame();
-        else if (code === 'KeyM') this.returnToMenu();
+        else if (isMenuKey) this.returnToMenu();
+        else if (isMuteKey) this.toggleSound();
         return;
       }
       if (isPauseKey) { this.togglePause(); return; }
@@ -1229,7 +1350,7 @@ export default class GameScene extends Phaser.Scene {
     addPauseButton(48, 'RESTART', 0x344b8a, () => this.restartGame());
     addPauseButton(144, 'MENU', 0x283866, () => this.returnToMenu());
 
-    const hint = this.add.text(0, 220, 'P / ESC  ·  RESUME     R  ·  RESTART     M  ·  MENU', {
+    const hint = this.add.text(0, 220, 'P  ·  RESUME     R  ·  RESTART     Q  ·  MENU     M  ·  MUTE', {
       fontSize: '13px', fontStyle: 'bold', color: '#9ca9d6', letterSpacing: 0.7,
     }).setOrigin(0.5);
     group.add([shade, panel, title, subtitle, hint]);
@@ -1286,6 +1407,7 @@ export default class GameScene extends Phaser.Scene {
     if (!this.testDangerClockOverride) {
       this.gameplayClock += Math.max(0, Math.min(100, frameDelta));
     }
+    this.updateCosmicEvents();
     this.updateStarField(frameDelta);
     this.juice?.update(frameDelta);
     this.updateFloorContacts();
@@ -1449,6 +1571,7 @@ export default class GameScene extends Phaser.Scene {
     this.activePointerId = null;
     this.preview?.setVisible(false);
     this.aimGuide?.clear();
+    this.resetCosmicEventPhysics();
     this.matter.world.pause();
 
     this.scoreTween?.stop();
@@ -1525,7 +1648,7 @@ export default class GameScene extends Phaser.Scene {
     const menuText = this.add.text(130, 218, 'MAIN MENU', {
       fontSize: '22px', fontStyle: 'bold', color: '#ffffff', letterSpacing: 1,
     }).setOrigin(0.5).setDepth(1);
-    const hint = this.add.text(0, 282, 'ENTER / SPACE / R  ·  PLAY AGAIN     ESC / M  ·  MENU', {
+    const hint = this.add.text(0, 282, 'ENTER / SPACE / R  ·  PLAY AGAIN     Q  ·  MENU     M  ·  MUTE', {
       fontSize: '14px', fontStyle: 'bold', color: '#9ca9d6', letterSpacing: 1,
     }).setOrigin(0.5);
 

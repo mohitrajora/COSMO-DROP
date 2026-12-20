@@ -175,6 +175,90 @@ test('clean run, current/next queue, mouse drag, gravity and keyboard work', asy
   expect(pageErrors).toEqual([]);
 });
 
+test('Escape is reserved for browser fullscreen while P, Q and M shortcuts remain available', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  const escapeState = await page.evaluate(() => {
+    const event = new KeyboardEvent('keydown', {
+      key: 'Escape', code: 'Escape', bubbles: true, cancelable: true,
+    });
+    window.dispatchEvent(event);
+    return {
+      defaultPrevented: event.defaultPrevented,
+      paused: window.__COSMO_TEST__.snapshot().paused,
+      activeScenes: window.__COSMO_TEST__.snapshot().activeSceneKeys,
+    };
+  });
+  expect(escapeState.defaultPrevented).toBe(false);
+  expect(escapeState.paused).toBe(false);
+  expect(escapeState.activeScenes).toContain('GameScene');
+
+  await page.keyboard.press('p');
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().paused)).toBe(true);
+  await page.keyboard.press('m');
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().muted)).toBe(true);
+  await page.keyboard.press('m');
+  await expect.poll(() => page.evaluate(() => window.__COSMO_TEST__.snapshot().muted)).toBe(false);
+
+  // Q is a deliberate exit-to-menu action from the pause overlay.
+  await page.keyboard.press('q');
+  await expect.poll(
+    () => page.evaluate(() => window.__COSMO_TEST__.snapshot().activeSceneKeys.includes('MenuScene')),
+  ).toBe(true);
+  expect(pageErrors).toEqual([]);
+});
+
+test('cosmic events telegraph their effects, change physics temporarily and restore normal gravity', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const canvas = page.locator('canvas');
+  await enterGame(page, canvas);
+
+  let state = await page.evaluate(() => window.__COSMO_TEST__.snapshot().cosmicEvent);
+  expect(state.phase).toBe('idle');
+  expect(state.gravityX).toBe(0);
+  expect(state.gravityY).toBe(1);
+  expect(state.indicatorVisible).toBe(false);
+
+  state = await page.evaluate(() => window.__COSMO_TEST__.advanceCosmicEventClock(24000));
+  expect(state.phase).toBe('warning');
+  expect(state.type).toBe('gravity-surge');
+  expect(state.gravityX).toBe(0);
+  expect(state.indicatorVisible).toBe(true);
+  expect(state.indicatorText).toContain('INCOMING');
+
+  state = await page.evaluate(() => window.__COSMO_TEST__.advanceCosmicEventClock(3000));
+  expect(state.phase).toBe('active');
+  expect(state.gravityX).toBeGreaterThan(0);
+  expect(state.gravityY).toBe(1);
+  expect(state.indicatorText).toContain('DRIFT RIGHT');
+
+  state = await page.evaluate(() => window.__COSMO_TEST__.advanceCosmicEventClock(6500));
+  expect(state.phase).toBe('idle');
+  expect(state.gravityX).toBe(0);
+  expect(state.gravityY).toBe(1);
+  expect(state.indicatorVisible).toBe(false);
+
+  state = await page.evaluate(() => window.__COSMO_TEST__.advanceCosmicEventClock(38000));
+  expect(state.phase).toBe('warning');
+  expect(state.type).toBe('low-gravity');
+
+  state = await page.evaluate(() => window.__COSMO_TEST__.advanceCosmicEventClock(3000));
+  expect(state.phase).toBe('active');
+  expect(state.gravityX).toBe(0);
+  expect(state.gravityY).toBeLessThan(1);
+  expect(state.indicatorText).toContain('SLOW FALL');
+
+  state = await page.evaluate(() => window.__COSMO_TEST__.advanceCosmicEventClock(6500));
+  expect(state.phase).toBe('idle');
+  expect(state.gravityX).toBe(0);
+  expect(state.gravityY).toBe(1);
+  expect(pageErrors).toEqual([]);
+});
+
 test('pause freezes physics and resumes; sound button toggles real audio state', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));

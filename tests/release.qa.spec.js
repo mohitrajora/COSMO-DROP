@@ -31,6 +31,7 @@ async function enterGame(page, canvas, useTouch = false) {
 }
 
 test('release layout fits the common CrazyGames iframe sizes and phone orientations', async ({ page }) => {
+  test.setTimeout(45000);
   const pageErrors = [];
   const consoleProblems = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -44,15 +45,26 @@ test('release layout fits the common CrazyGames iframe sizes and phone orientati
   const canvas = page.locator('canvas');
   await expect(canvas).toBeVisible();
 
+  // Exact CrazyGames iframe targets, plus compact portrait and rotated phones.
+  // The official desktop set is 16:9; the game remains portrait-first with
+  // the surrounding page background filling the unused horizontal space.
   const viewports = [
     { width: 907, height: 510 },
     { width: 1216, height: 684 },
+    { width: 1077, height: 606 },
+    { width: 821, height: 462 },
+    { width: 1366, height: 768 },
+    { width: 1920, height: 1080 },
+    { width: 1536, height: 864 },
+    { width: 1280, height: 720 },
     { width: 800, height: 450 },
     { width: 1080, height: 607 },
     { width: 320, height: 568 },
     { width: 390, height: 844 },
     { width: 844, height: 390 },
   ];
+
+  expect(await page.evaluate(() => window.devicePixelRatio)).toBe(1);
 
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
