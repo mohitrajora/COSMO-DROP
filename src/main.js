@@ -251,6 +251,22 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
       const scene = game.scene.getScene('GameScene');
       return scene?.updateTicks ?? 0;
     },
+    triggerCosmicEvent(type) {
+      const scene = game.scene.getScene('GameScene');
+      return scene?.startCosmicEvent(type) ?? false;
+    },
+    advanceCosmicEventClock(milliseconds) {
+      const scene = game.scene.getScene('GameScene');
+      if (!scene) return null;
+      scene.gameplayClock += Math.max(0, Number(milliseconds) || 0);
+      scene.updateCosmicEvents();
+      return scene.getCosmicEventSnapshot();
+    },
+    applyCosmicWind() {
+      const scene = game.scene.getScene('GameScene');
+      scene?.applyCosmicWind();
+      return scene?.getCosmicEventSnapshot?.() ?? null;
+    },
     snapshot() {
       const scene = game.scene.getScene('GameScene');
       const performanceProbe = ensurePerformanceProbe(scene);
@@ -313,6 +329,7 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
         evolutionNameDepth: scene?.evolutionName?.depth ?? null,
         instructionDepth: scene?.instructionText?.depth ?? null,
         gameplayClock: scene?.gameplayClock ?? 0,
+        cosmicEvent: scene?.getCosmicEventSnapshot?.() ?? null,
         gameOver: scene?.gameOver ?? false,
         gameOverOverlayVisible: Boolean(scene?.gameOverOverlay?.active),
         newBestThisRun: scene?.newBestThisRun ?? false,
